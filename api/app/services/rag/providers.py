@@ -18,11 +18,13 @@ from app.core.config import settings
 # ---------------------------------------------------------------------------
 
 GROQ_MODEL_MAP: Dict[str, str] = {
-    "Llama-instant": "llama-3.1-8b-instant",
-    "Llama-large": "llama-3.3-70b-versatile",
+    # Groq shut down the Llama 3.x models on 2026-08-16; the old names are kept
+    # (they are stored in companies.default_model) and mapped to the replacements.
+    "Llama-instant": "openai/gpt-oss-20b",
+    "Llama-large": "openai/gpt-oss-120b",
     "GPT-OSS-120B": "openai/gpt-oss-120b",
     "GPT-OSS-20B": "openai/gpt-oss-20b",
-    "Groq": "llama-3.1-8b-instant",  # legacy alias
+    "Groq": "openai/gpt-oss-20b",  # legacy alias
 }
 
 GROQ_MODELS = set(GROQ_MODEL_MAP.keys())
