@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { companyApi as api } from "@/utils/company/api";
 import type { SubscriptionStatus, CheckoutResponse } from "@/types/billing";
+import { stripeCheckoutUrl } from "@/utils/stripeCheckout";
 
 interface BillingState {
   subscription: SubscriptionStatus | null;
@@ -39,7 +40,7 @@ export const createCheckout = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const response = await api.post<CheckoutResponse>("/billing/checkout");
-      return response.data;
+      return { checkout_url: stripeCheckoutUrl(response.data.checkout_url) };
     } catch (error: any) {
       return rejectWithValue(
         error.response?.data?.detail ||

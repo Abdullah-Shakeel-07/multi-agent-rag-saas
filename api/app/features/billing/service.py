@@ -1,7 +1,7 @@
 """
 Billing service — business logic for LemonSqueezy subscription management.
 
-Handles checkout creation, webhook processing, and subscription lifecycle.
+Handles legacy subscription webhooks and lifecycle operations.
 """
 
 import hmac
@@ -59,75 +59,6 @@ def _ls_request(method: str, url: str, **kwargs) -> http_requests.Response:
     return getattr(http_requests, method)(
         url, headers=_ls_headers(), timeout=30, **kwargs
     )
-
-
-# ---------------------------------------------------------------------------
-# Checkout
-# ---------------------------------------------------------------------------
-
-def create_checkout_url(company_id: str, email: str) -> str:
-    """Create a LemonSqueezy checkout session and return the checkout URL."""
-    if not all([
-        settings.lemonsqueezy_api_key,
-        settings.lemonsqueezy_store_id,
-        settings.lemonsqueezy_variant_id,
-    ]):
-        raise ValidationError("Payment system is not configured")
-
-    response = _ls_request(
-        "post",
-        f"{LS_API_BASE}/checkouts",
-        json={
-            "data": {
-                "type": "checkouts",
-                "attributes": {
-                    "checkout_data": {
-                        "email": email,
-                        "custom": {
-                            "company_id": company_id,
-                        },
-                    },
-                    "product_options": {
-                        "redirect_url": f"{settings.admin_dashboard_url}/settings?billing=success",
-                    },
-                },
-                "relationships": {
-                    "store": {
-                        "data": {
-                            "type": "stores",
-                            "id": settings.lemonsqueezy_store_id,
-                        }
-                    },
-                    "variant": {
-                        "data": {
-                            "type": "variants",
-                            "id": settings.lemonsqueezy_variant_id,
-                        }
-                    },
-                },
-            }
-        },
-    )
-
-    if not response.ok:
-        logger.error(
-            "LemonSqueezy checkout creation failed for company %s: %s %s",
-            company_id, response.status_code, response.text,
-        )
-        raise ValidationError("Failed to create checkout session")
-
-    try:
-        checkout_url = response.json()["data"]["attributes"]["url"]
-    except (KeyError, TypeError) as exc:
-        logger.error("Unexpected checkout response for company %s: %s", company_id, exc)
-        raise ValidationError("Unexpected response from payment provider")
-
-    # Validate the returned URL is from LemonSqueezy
-    if not checkout_url or "lemonsqueezy.com" not in checkout_url:
-        logger.error("Unexpected checkout URL for company %s: %s", company_id, checkout_url)
-        raise ValidationError("Received invalid checkout URL")
-
-    return checkout_url
 
 
 # ---------------------------------------------------------------------------
@@ -376,7 +307,7 @@ def is_plan_active(company: Dict[str, Any]) -> bool:
     if company.get("plan") != "pro":
         return False
 
-    status = company.get("ls_subscription_status", "none")
+    status = company.get("stripe_subscription_status") or company.get("ls_subscription_status", "none")
     if status in ("active", "past_due"):
         return True
 
@@ -399,12 +330,13 @@ def get_subscription_status(company_id: str) -> Dict[str, Any]:
     if not sub:
         raise NotFoundError("Company not found")
 
-    ls_customer_id = sub.get("ls_customer_id")
+    ls_customer_id = sub.get("ls_customer_id") if not sub.get("stripe_subscription_id") else None
     manage_url = _get_customer_portal_url(ls_customer_id) if ls_customer_id else None
 
     return {
         "plan": sub.get("plan", "free"),
-        "ls_subscription_status": sub.get("ls_subscription_status", "none"),
+        "ls_subscription_status": sub.get("ls_subscription_status") or "none",
+        "subscription_status": sub.get("stripe_subscription_status") or sub.get("ls_subscription_status") or "none",
         "subscription_ends_at": sub.get("subscription_ends_at"),
         "subscription_renews_at": sub.get("subscription_renews_at"),
         "manage_url": manage_url,
@@ -421,6 +353,8 @@ def cancel_subscription(company_id: str) -> Dict[str, Any]:
     company = get_company_by_id(company_id)
     if not company:
         raise NotFoundError("Company not found")
+    if company.get("stripe_subscription_id"):
+        raise ValidationError("This subscription is managed by Stripe")
 
     ls_subscription_id = company.get("ls_subscription_id")
     if not ls_subscription_id:
@@ -472,6 +406,8 @@ def resume_subscription(company_id: str) -> Dict[str, Any]:
     company = get_company_by_id(company_id)
     if not company:
         raise NotFoundError("Company not found")
+    if company.get("stripe_subscription_id"):
+        raise ValidationError("This subscription is managed by Stripe")
 
     ls_subscription_id = company.get("ls_subscription_id")
     if not ls_subscription_id:

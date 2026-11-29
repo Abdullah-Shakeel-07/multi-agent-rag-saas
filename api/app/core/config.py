@@ -50,11 +50,14 @@ class Settings(BaseSettings):
     chatbot_protocol: str = "https"
     use_subdomain_routing: bool = False
 
-    # --- LemonSqueezy ---
+    # --- Stripe ---
+    stripe_secret_key: Optional[str] = None
+    stripe_price_id: Optional[str] = None
+    stripe_webhook_secret: Optional[str] = None
+
+    # --- Legacy LemonSqueezy subscriptions ---
     lemonsqueezy_api_key: Optional[str] = None
     lemonsqueezy_webhook_secret: Optional[str] = None
-    lemonsqueezy_store_id: Optional[str] = None
-    lemonsqueezy_variant_id: Optional[str] = None
     admin_dashboard_url: str = "http://localhost:3000"
 
     model_config = {
