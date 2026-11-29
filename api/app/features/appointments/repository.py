@@ -30,10 +30,15 @@ def save_settings(company_id: str, schedule: AppointmentSettings) -> None:
 
 
 def busy_ranges(company_id: str, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
-    response = _execute(db.table("appointments").select("starts_at,ends_at").eq("company_id", company_id)
-                .lt("starts_at", end.isoformat()).gt("ends_at", start.isoformat()))
-    return [(datetime.fromisoformat(row["starts_at"]), datetime.fromisoformat(row["ends_at"]))
-            for row in response.data]
+    query = (db.table("appointments").select("starts_at,ends_at").eq("company_id", company_id)
+             .lt("starts_at", end.isoformat()).gt("ends_at", start.isoformat()).order("starts_at").order("id"))
+    ranges = []
+    while True:
+        rows = _execute(query.range(len(ranges), len(ranges) + 499)).data
+        ranges.extend((datetime.fromisoformat(row["starts_at"]), datetime.fromisoformat(row["ends_at"])) for row in rows)
+        if len(rows) < 500:
+            return ranges
+
 
 
 def list_bookings(company_id: str, page: int, size: int, start: datetime | None, end: datetime | None):

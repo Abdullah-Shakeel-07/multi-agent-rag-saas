@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -57,6 +57,7 @@ class BookingChoice(BaseModel):
 
 
 class BookingReply(BaseModel):
+    available_dates: list[date] = Field(default_factory=list)
     receipt: str | None = None
     message: str
     state: str | None = None

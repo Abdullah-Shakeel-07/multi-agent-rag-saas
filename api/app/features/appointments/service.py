@@ -150,13 +150,38 @@ def available_slots(schedule: AppointmentSettings, day: date, now: datetime, bus
             start += duration
 
 
+def _date_prompt(schedule: AppointmentSettings, state: dict, now: datetime, message: str) -> BookingReply:
+    visitor = ZoneInfo(state.get("visitor_zone") or schedule.timezone)
+    business = ZoneInfo(schedule.timezone)
+    today = now.astimezone(visitor).date()
+    limit = today + timedelta(days=MAX_DAYS + 1)
+    end = datetime.combine(limit, time.min, tzinfo=visitor)
+    busy = repository.busy_ranges(state["company_id"], now, end + timedelta(minutes=schedule.slot_minutes))
+    days = set()
+    business_day = now.astimezone(business).date()
+    while business_day <= end.astimezone(business).date():
+        midnight = datetime.combine(business_day, time.min, tzinfo=business)
+        next_midnight = midnight + timedelta(days=1)
+        day_busy = [(a, b) for a, b in busy if a < next_midnight and midnight < b]
+        for slot in available_slots(schedule, business_day, now, day_busy):
+            day = slot.astimezone(visitor).date()
+            if today <= day < limit:
+                days.add(day)
+        business_day += timedelta(days=1)
+    if not days:
+        return BookingReply(message="There are no upcoming appointments available to book.")
+    result = reply(state, message, input_kind="date")
+    result.available_dates = sorted(days)
+    return result
+
+
 def _slots(schedule: AppointmentSettings, state: dict, day: date, now: datetime, prefix: str = "") -> BookingReply:
     timezone = ZoneInfo(schedule.timezone)
     visitor = ZoneInfo(state.get("visitor_zone") or schedule.timezone)
     today = now.astimezone(visitor).date()
     if day < today or day > today + timedelta(days=MAX_DAYS):
         state.update(step="date", day=None, preferred=None, selected=None)
-        return reply(state, f"Choose a date from today through the next {MAX_DAYS} days.", input_kind="date")
+        return _date_prompt(schedule, state, now, f"Choose a date from today through the next {MAX_DAYS} days.")
 
     start = datetime.combine(day, time.min, tzinfo=visitor)
     end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=visitor)
@@ -171,7 +196,7 @@ def _slots(schedule: AppointmentSettings, state: dict, day: date, now: datetime,
     label = day.strftime("%A, %d %B %Y")
     if not slots:
         state.update(step="date", day=None)
-        return reply(state, f"{prefix}There are no available slots on {label}. Choose another date.", input_kind="date")
+        return _date_prompt(schedule, state, now, f"{prefix}There are no available slots on {label}. Choose another date.")
     choices = [BookingChoice(label=slot.astimezone(visitor).strftime("%H:%M"), action=slot.isoformat())
                for slot in slots]
     time_counts = Counter(choice.label for choice in choices)
@@ -287,7 +312,7 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
                  "day": None, "preferred": parse_clock(message)}
         if requested:
             return _slots(schedule, state, requested, now)
-        return reply(state, DATE_PROMPT, input_kind="date")
+        return _date_prompt(schedule, state, now, DATE_PROMPT)
 
     step = state["step"]
     if step in CONTACT_PROMPTS and state.get("selected") and not turn.action:
@@ -311,18 +336,18 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
         if state["day"]:
             return _slots(schedule, state, date.fromisoformat(state["day"]), now)
         state["step"] = "date"
-        return reply(state, DATE_PROMPT, input_kind="date")
+        return _date_prompt(schedule, state, now, DATE_PROMPT)
 
     if turn.action == "date":
         state.update(step="date", day=None, preferred=None, selected=None)
-        return reply(state, DATE_PROMPT, input_kind="date")
+        return _date_prompt(schedule, state, now, DATE_PROMPT)
 
     requested = parse_date(message, local_now) if not turn.action else None
     if requested:
         state["preferred"] = parse_clock(message)
         return _slots(schedule, state, requested, now)
     if step == "date":
-        return reply(state, "Please enter a date, such as tomorrow or YYYY-MM-DD.", input_kind="date")
+        return _date_prompt(schedule, state, now, "Please enter a date, such as tomorrow or YYYY-MM-DD.")
 
     day = date.fromisoformat(state["day"])
     if step == "confirm" and not (turn.action or parse_clock(message)):

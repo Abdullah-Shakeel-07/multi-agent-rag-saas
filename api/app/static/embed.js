@@ -339,7 +339,7 @@
         flex-shrink: 0;
       }
 
-      .rag-booking-controls button, .rag-booking-controls input, .rag-booking-start {
+      .rag-booking-controls button, .rag-booking-controls select, .rag-booking-start {
         font: inherit;
         font-size: 13px;
         border: 1px solid ${colors.border};
@@ -915,16 +915,22 @@
       scrollToBottom();
 
       const choices = reply.choices.filter(choice => choice.action !== 'cancel');
-      if (!choices.length && reply.input_kind !== 'date') return;
+      if (!choices.length && !reply.available_dates?.length) return;
       const controls = document.createElement('div');
       controls.className = 'rag-booking-controls';
       if (reply.input_kind === 'date') {
-        const calendar = document.createElement('input');
-        calendar.type = 'date';
+        const calendar = document.createElement('select');
+        calendar.add(new Option('Choose a date', ''));
+        for (const day of reply.available_dates) {
+          const label = new Date(day + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'full' });
+          calendar.add(new Option(label, day));
+        }
         calendar.setAttribute('aria-label', 'Appointment date');
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.textContent = 'Show times';
+        choose.disabled = true;
+        calendar.addEventListener('change', () => { choose.disabled = !calendar.value; });
         choose.addEventListener('click', () => {
           if (calendar.value) sendMessage(calendar.value);
           else calendar.focus();

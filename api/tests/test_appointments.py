@@ -156,3 +156,18 @@ def test_unapplied_migration_reports_service_unavailable(app, client, _mock_supa
 
     assert response.status_code == 503
     assert "database migration" in response.json()["detail"]
+
+
+def test_date_picker_only_lists_local_days_with_a_remaining_slot(monkeypatch):
+    now = datetime(2026, 11, 30, 23, 45, tzinfo=UTC)
+    schedule = AppointmentSettings(enabled=True, timezone="UTC", weekly={
+        "0": [{"start": "23:00", "end": "23:30"}],
+        "1": [{"start": "23:00", "end": "23:30"}],
+    })
+    busy_start = datetime(2026, 12, 1, 23, tzinfo=UTC)
+    monkeypatch.setattr(repository, "busy_ranges", lambda *_: [(busy_start, busy_start + timedelta(minutes=30))])
+    state = {"company_id": "demo", "visitor_zone": "Asia/Tokyo"}
+    reply = service._date_prompt(schedule, state, now, "Choose a date.")
+    # Monday's slot has passed and Tuesday's is booked. Next Monday evening is Tuesday in Tokyo.
+    assert reply.available_dates[:2] == [date(2026, 12, 8), date(2026, 12, 9)]
+    assert all(day.weekday() in {1, 2} for day in reply.available_dates)

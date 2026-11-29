@@ -35,7 +35,7 @@ def send_public_message(
     context = data.booking.model_dump() if data.booking else {}
     booking = booking_service.run_turn(company["company_id"], BookingTurn(message=data.message, **context))
     if booking is not None:
-        return JSONResponse(booking.model_dump(), headers={"Cache-Control": "no-store"})
+        return JSONResponse(booking.model_dump(mode="json"), headers={"Cache-Control": "no-store"})
 
     chat_id, session_id, stream = service.send_public_message(
         company=company,

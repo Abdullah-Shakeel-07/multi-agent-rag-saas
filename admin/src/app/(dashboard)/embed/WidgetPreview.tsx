@@ -44,6 +44,7 @@ interface ChatMessage {
 }
 
 interface BookingReply {
+  available_dates?: string[];
   receipt?: string;
   message: string;
   state: string | null;
@@ -807,14 +808,19 @@ export default function WidgetPreview({
               </div>
             )}
             {!messages.some((m) => m.role === "user") && renderSuggestions()}
-            {booking?.state && !isLoading && (booking.input_kind === "date" || bookingChoices.length > 0) && (
+            {booking?.state && !isLoading && (booking.available_dates?.length || bookingChoices.length > 0) && (
               <div className="mb-3 flex max-h-48 shrink-0 flex-wrap gap-1.5 overflow-y-auto">
-                {booking.input_kind === "date" && (
+                {Boolean(booking.available_dates?.length) && (
                   <>
-                    <input type="date" aria-label="Appointment date" value={bookingDate}
+                    <select aria-label="Appointment date" value={bookingDate}
                       onChange={(event) => setBookingDate(event.target.value)}
                       className="rounded-lg border px-2 py-1 text-sm"
-                      style={{ background: colors.bg, color: colors.text, borderColor: colors.border }} />
+                      style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}>
+                      <option value="">Choose a date</option>
+                      {booking.available_dates?.map((day) => (
+                        <option key={day} value={day}>{new Date(day + "T12:00:00").toLocaleDateString(undefined, { dateStyle: "full" })}</option>
+                      ))}
+                    </select>
                     <button type="button" disabled={!bookingDate} onClick={() => sendMessage(bookingDate)}
                       className="rounded-lg border px-2 py-1 text-sm disabled:opacity-50"
                       style={{ color: colors.text, borderColor: colors.border }}>Show times</button>
