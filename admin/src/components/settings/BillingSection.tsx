@@ -5,7 +5,8 @@ import {
   useCompanyAppSelector,
   useCompanyAppDispatch,
 } from "@/hooks/company/useCompanyAuth";
-import { verifyCompanyToken } from "@/store/company/slices/companyAuthSlice";
+import { updateCompanyInfo } from "@/store/company/slices/companyAuthSlice";
+import type { Company } from "@/types/auth";
 import {
   createCheckout,
   cancelSubscription,
@@ -15,6 +16,8 @@ import {
 import { Icons } from "@/components/ui";
 import IOSLoader from "@/components/ui/IOSLoader";
 import { usePlan } from "@/hooks/usePlan";
+import { companyApi } from "@/utils/company/api";
+import { isAxiosError } from "axios";
 
 const PRO_FEATURES = [
   "Upload documents (PDF, DOCX)",
@@ -24,16 +27,12 @@ const PRO_FEATURES = [
   "User portal with login & history",
 ];
 
-function isLemonSqueezyUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return (
-      parsed.hostname.endsWith(".lemonsqueezy.com") ||
-      parsed.hostname === "lemonsqueezy.com"
-    );
-  } catch {
-    return false;
+function billingError(error: unknown, fallback: string) {
+  if (typeof error === "string") return error;
+  if (isAxiosError(error) && typeof error.response?.data?.detail === "string") {
+    return error.response.data.detail;
   }
+  return error instanceof Error ? error.message : fallback;
 }
 
 export default function BillingSection() {
@@ -49,52 +48,47 @@ export default function BillingSection() {
   const [error, setError] = useState<string | null>(null);
   const upgradeClickedRef = useRef(false);
 
-  // ── Post-checkout polling ──────────────────────────────────────────
-  // When the user returns from LemonSqueezy checkout (?billing=success),
-  // poll verifyCompanyToken a few times to pick up the webhook update.
-  const polledRef = useRef(false);
+  const refreshCompany = useCallback(async (signal?: AbortSignal) => {
+    const { data } = await companyApi.get<{ company: Company }>("/auth/company/profile", { signal });
+    if (!signal?.aborted) dispatch(updateCompanyInfo(data.company));
+  }, [dispatch]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || polledRef.current) return;
+    const url = new URL(window.location.href);
+    const sessionId = url.searchParams.get("session_id");
+    if (url.searchParams.get("billing") !== "success" || !sessionId) return;
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("billing") !== "success") return;
-
-    polledRef.current = true;
-    window.history.replaceState({}, "", window.location.pathname);
+    const controller = new AbortController();
     setBillingActivating(true);
     setError(null);
 
-    let attempts = 0;
-    const maxAttempts = 5;
-    const delay = 3_000;
-    let timer: ReturnType<typeof setTimeout>;
-    let cancelled = false;
+    async function confirm() {
+      try {
+        const { data } = await companyApi.post<{ active: boolean }>(
+          "/billing/checkout/confirm",
+          { session_id: sessionId },
+          { signal: controller.signal },
+        );
+        if (!data.active) {
+          throw new Error("Stripe is still processing this checkout. Reload Settings to check again.");
+        }
+        await refreshCompany(controller.signal);
+        if (controller.signal.aborted) return;
 
-    const poll = async () => {
-      if (cancelled) return;
-      attempts++;
-
-      const result = await dispatch(verifyCompanyToken())
-        .unwrap()
-        .catch(() => null);
-
-      if (result?.company?.plan === "pro" || attempts >= maxAttempts) {
-        setBillingActivating(false);
+        url.searchParams.delete("billing");
+        url.searchParams.delete("session_id");
+        window.history.replaceState(window.history.state, "", url);
         setBillingSuccess(true);
-        return;
+      } catch (error: unknown) {
+        if (!controller.signal.aborted) setError(billingError(error, "Couldn’t confirm your checkout."));
+      } finally {
+        if (!controller.signal.aborted) setBillingActivating(false);
       }
+    }
 
-      timer = setTimeout(poll, delay);
-    };
-
-    poll();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [dispatch]);
+    void confirm();
+    return () => controller.abort();
+  }, [refreshCompany]);
 
   // ── Handlers ───────────────────────────────────────────────────────
 
@@ -107,13 +101,9 @@ export default function BillingSection() {
       dispatch(clearBillingError());
       const result = await dispatch(createCheckout()).unwrap();
 
-      if (!result.checkout_url || !isLemonSqueezyUrl(result.checkout_url)) {
-        throw new Error("Received an invalid checkout URL");
-      }
-
       window.location.href = result.checkout_url;
-    } catch (err: any) {
-      setError(err?.message || "Failed to start checkout. Please try again.");
+    } catch (error: unknown) {
+      setError(billingError(error, "Failed to start checkout. Please try again."));
       upgradeClickedRef.current = false;
     }
   }, [dispatch, checkoutLoading]);
@@ -123,21 +113,21 @@ export default function BillingSection() {
     try {
       await dispatch(cancelSubscription()).unwrap();
       setShowCancelConfirm(false);
-      dispatch(verifyCompanyToken());
-    } catch (err: any) {
-      setError(err?.message || "Failed to cancel subscription. Please try again.");
+      await refreshCompany();
+    } catch (error: unknown) {
+      setError(billingError(error, "Failed to cancel subscription. Please try again."));
     }
-  }, [dispatch]);
+  }, [dispatch, refreshCompany]);
 
   const handleResume = useCallback(async () => {
     setError(null);
     try {
       await dispatch(resumeSubscription()).unwrap();
-      dispatch(verifyCompanyToken());
-    } catch (err: any) {
-      setError(err?.message || "Failed to resume subscription. Please try again.");
+      await refreshCompany();
+    } catch (error: unknown) {
+      setError(billingError(error, "Failed to resume subscription. Please try again."));
     }
-  }, [dispatch]);
+  }, [dispatch, refreshCompany]);
 
   // ── Render ─────────────────────────────────────────────────────────
 
@@ -256,8 +246,8 @@ export default function BillingSection() {
               </div>
               <button
                 onClick={handleUpgrade}
-                disabled={checkoutLoading}
-                aria-busy={checkoutLoading}
+                disabled={checkoutLoading || billingActivating}
+                aria-busy={checkoutLoading || billingActivating}
                 className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-teal-500 dark:hover:bg-teal-500/25 dark:border dark:border-teal-500/30 rounded-full transition-all disabled:opacity-40 flex items-center justify-center gap-2"
               >
                 {checkoutLoading ? (

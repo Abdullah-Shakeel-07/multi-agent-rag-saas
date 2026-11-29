@@ -25,7 +25,7 @@ def _apply_plan_gating(company: Dict[str, Any]) -> Dict[str, Any]:
         company["enable_user_portal"] = False
 
     company.pop("plan", None)
-    company.pop("ls_subscription_status", None)
+    company.pop("stripe_subscription_status", None)
     company.pop("subscription_ends_at", None)
     return company
 

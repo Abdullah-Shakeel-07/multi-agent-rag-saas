@@ -72,7 +72,7 @@ def get_company_by_api_key(api_key: str) -> Optional[Dict[str, Any]]:
 def get_published_company_info(slug: str) -> Optional[Dict[str, Any]]:
     res = (
         db.table("companies")
-        .select("company_id, name, slug, chatbot_title, chatbot_description, published_at, settings, plan, ls_subscription_status, subscription_ends_at")
+        .select("company_id, name, slug, chatbot_title, chatbot_description, published_at, settings, plan, stripe_subscription_status, subscription_ends_at")
         .eq("slug", slug)
         .eq("is_published", True)
         .execute()

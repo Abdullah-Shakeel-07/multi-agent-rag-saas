@@ -27,22 +27,9 @@ export default function UpgradePrompt({
       dispatch(clearBillingError());
       const result = await dispatch(createCheckout()).unwrap();
 
-      const checkout = result.checkout_url;
-      if (!checkout) throw new Error("No checkout URL returned");
-
-      let host: string;
-      try {
-        host = new URL(checkout).hostname;
-      } catch {
-        throw new Error("Invalid checkout URL received");
-      }
-      if (!host.endsWith(".lemonsqueezy.com") && host !== "lemonsqueezy.com") {
-        throw new Error("Invalid checkout URL received");
-      }
-
       window.location.href = result.checkout_url;
-    } catch (err: any) {
-      console.error("Failed to create checkout:", err);
+    } catch {
+      // The billing slice renders the API error below the button.
       clickedRef.current = false;
     }
   };
