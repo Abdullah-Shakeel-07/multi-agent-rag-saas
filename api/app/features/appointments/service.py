@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
+from difflib import get_close_matches
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -33,6 +34,12 @@ DATE = re.compile(
     r"|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?"
     r"|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+\d{4})?",
     re.I,
+)
+MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august",
+               "september", "october", "november", "december")
+MONTH_AND_DAY = re.compile(
+    r"(?=(?:\b(?P<day_first>\d{1,2}(?:st|nd|rd|th)?)\s+(?P<after>[a-z]{3,12})\b"
+    r"|\b(?P<before>[a-z]{3,12})\s+(?P<day_last>\d{1,2}(?:st|nd|rd|th)?)\b))", re.I
 )
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 EMAIL = TypeAdapter(EmailStr)
@@ -67,8 +74,24 @@ def reply(state: dict, message: str, choices: list[BookingChoice] | None = None,
     return BookingReply(message=message, state=_state_token(state), choices=choices or [], input_kind=input_kind)
 
 
+def _date_match(message: str):
+    exact = DATE.search(message)
+    if exact:
+        return exact
+
+    for match in MONTH_AND_DAY.finditer(message):
+        word = (match["before"] or match["after"]).lower()
+        months = [month for month in MONTH_NAMES if month[:3] == word]
+        if not months and len(word) >= 5:
+            months = get_close_matches(word, MONTH_NAMES, n=2, cutoff=0.8)
+        if len(months) == 1:
+            start, end = match.span("before" if match["before"] else "after")
+            return DATE.search(message[:start] + months[0] + message[end:])
+    return None
+
+
 def parse_date(message: str, now: datetime) -> date | None:
-    match = DATE.search(message)
+    match = _date_match(message)
     if not match:
         return None
     text = match.group().lower()
@@ -224,7 +247,7 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
             receipt["visitor_zone"] = _visitor_zone(turn.timezone, booking["timezone"])
             return _success(booking, receipt)
         return empty
-    dated_request = DATE.search(message) and re.search(r"\b(book|booking|appointment|available|free|reserve|schedule|openings)\b", message, re.I)
+    dated_request = re.search(r"\b(book|booking|appointment|available|free|reserve|schedule|openings)\b", message, re.I) and _date_match(message)
     if not turn.state and not (turn.action == "start" or BOOKING_INTENT.search(message) or dated_request):
         return None
     state = _decode_state(turn.state, company_id) if turn.state else None

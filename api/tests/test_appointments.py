@@ -39,6 +39,14 @@ def test_relative_dates_use_the_company_local_date():
     assert service.parse_date("Book in 3 days", now) == date(2026, 12, 2)
 
 
+@pytest.mark.parametrize("message", [
+    "1 decmeber", "1 demeber 2026", "book for 1 decmeber at noon", "Decmeber 1, 2026", "1 Dec",
+])
+def test_typed_month_dates(message):
+    now = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    assert service.parse_date(message, now) == date(2026, 12, 1)
+
+
 @pytest.fixture
 def booking_api(client, monkeypatch):
     monkeypatch.setattr(public_router.service, "get_chatbot_info_by_slug", lambda slug: {"company_id": slug})
