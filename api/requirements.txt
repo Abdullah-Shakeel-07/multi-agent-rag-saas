@@ -36,3 +36,6 @@ docx2txt==0.8
 # Templating
 jinja2==3.1.4
 
+
+# Appointment date parsing
+dateparser==1.2.2
