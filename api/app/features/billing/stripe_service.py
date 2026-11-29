@@ -208,12 +208,15 @@ def handle_webhook(raw_body: bytes, signature: str) -> None:
     repository.log_stripe_event(event.id, event.type, company_id, subscription_id)
 
 
-def set_cancellation(company: dict, *, cancel: bool) -> dict:
+def set_cancellation(company_id: str, *, cancel: bool) -> dict:
+    subscription_id = _company(company_id).get("stripe_subscription_id")
+    if not subscription_id:
+        raise ValidationError("No Stripe subscription found.")
+
     client = _client()
-    subscription_id = company["stripe_subscription_id"]
     subscription = _stripe_call(client.v1.subscriptions.retrieve, subscription_id)
     if subscription.status not in {"active", "trialing", "past_due"}:
         raise ValidationError("No active Stripe subscription can be updated.")
     _stripe_call(client.v1.subscriptions.update, subscription_id, {"cancel_at_period_end": cancel})
-    _sync_subscription(client, company["company_id"], subscription_id)
+    _sync_subscription(client, company_id, subscription_id)
     return {"message": "Cancellation scheduled at the end of the billing period." if cancel else "Subscription resumed."}

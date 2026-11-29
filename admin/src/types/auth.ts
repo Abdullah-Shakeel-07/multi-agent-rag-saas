@@ -19,7 +19,6 @@ export interface Company {
     embed?: Record<string, unknown>;
   };
   stripe_subscription_status?: string | null;
-  ls_subscription_status?: "none" | "active" | "cancelled" | "expired" | "past_due" | "paused";
   subscription_ends_at?: string | null;
   subscription_renews_at?: string | null;
   theme_preference?: "light" | "dark" | "system";

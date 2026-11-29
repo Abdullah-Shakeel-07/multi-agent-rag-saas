@@ -20,8 +20,6 @@ class CheckoutConfirmation(BaseModel):
 
 class SubscriptionStatusResponse(BaseModel):
     plan: str
-    ls_subscription_status: str
     subscription_status: str
     subscription_ends_at: Optional[str] = None
     subscription_renews_at: Optional[str] = None
-    manage_url: Optional[str] = None

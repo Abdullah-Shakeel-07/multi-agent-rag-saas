@@ -7,5 +7,4 @@ export interface SubscriptionStatus {
   subscription_status: string;
   subscription_ends_at: string | null;
   subscription_renews_at: string | null;
-  manage_url: string | null;
 }

@@ -4,19 +4,14 @@ Billing router — HTTP endpoints for subscription management.
 Mounted at /billing.
 """
 
-import logging
-
 from fastapi import APIRouter, Request, Depends
 from starlette.concurrency import run_in_threadpool
 
-from app.core.exceptions import AuthorizationError
 from app.features.auth.dependencies import get_current_company, UserContext
-from app.features.billing import repository, service, stripe_service
+from app.features.billing import service, stripe_service
 from app.features.billing.schemas import (
     CheckoutConfirmation, CheckoutConfirmationRequest, CheckoutResponse, SubscriptionStatusResponse,
 )
-
-logger = logging.getLogger("ragsaas.billing")
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -63,10 +58,7 @@ def cancel_subscription(
     current_company: UserContext = Depends(get_current_company),
 ):
     """Cancel the current subscription (effective at end of billing period)."""
-    company = repository.get_company_subscription(current_company.company_id)
-    if company and company.get("stripe_subscription_id"):
-        return stripe_service.set_cancellation(company, cancel=True)
-    return service.cancel_subscription(current_company.company_id)
+    return stripe_service.set_cancellation(current_company.company_id, cancel=True)
 
 
 @router.post("/resume")
@@ -74,30 +66,4 @@ def resume_subscription(
     current_company: UserContext = Depends(get_current_company),
 ):
     """Resume a cancelled subscription during the grace period."""
-    company = repository.get_company_subscription(current_company.company_id)
-    if company and company.get("stripe_subscription_id"):
-        return stripe_service.set_cancellation(company, cancel=False)
-    return service.resume_subscription(current_company.company_id)
-
-
-@router.post("/webhook")
-async def webhook(request: Request):
-    """LemonSqueezy webhook endpoint. No auth — verified via HMAC signature.
-
-    Returns 200 on success or duplicate (idempotent).
-    Returns 401 on invalid signature (prevents retries).
-    Returns 500 on processing errors (allows LemonSqueezy to retry).
-    """
-    raw_body = await request.body()
-    signature = request.headers.get("x-signature", "")
-
-    try:
-        service.handle_webhook(raw_body, signature)
-    except AuthorizationError:
-        logger.warning("Webhook rejected: invalid signature")
-        raise  # 401 — don't retry
-    except Exception:
-        logger.exception("Webhook processing failed")
-        raise  # 500 — LemonSqueezy will retry
-
-    return {"status": "ok"}
+    return stripe_service.set_cancellation(current_company.company_id, cancel=False)

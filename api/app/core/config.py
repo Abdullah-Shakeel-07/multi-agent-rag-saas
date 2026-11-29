@@ -55,9 +55,6 @@ class Settings(BaseSettings):
     stripe_price_id: Optional[str] = None
     stripe_webhook_secret: Optional[str] = None
 
-    # --- Legacy LemonSqueezy subscriptions ---
-    lemonsqueezy_api_key: Optional[str] = None
-    lemonsqueezy_webhook_secret: Optional[str] = None
     admin_dashboard_url: str = "http://localhost:3000"
 
     model_config = {

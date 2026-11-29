@@ -9,7 +9,7 @@ import pytest
 import stripe
 
 from app.features.auth.dependencies import UserContext, get_current_company
-from app.features.billing import repository, stripe_service
+from app.features.billing import repository, service, stripe_service
 
 
 @pytest.fixture
@@ -36,6 +36,7 @@ def checkout(app, client, monkeypatch):
         v1=SimpleNamespace(checkout=SimpleNamespace(sessions=sessions), subscriptions=subscriptions),
     ))
     monkeypatch.setattr(repository, "get_company_subscription", lambda _: company.copy())
+    monkeypatch.setattr(service, "get_company_subscription", repository.get_company_subscription)
 
     def remember(_, previous, session_id):
         assert company.get("stripe_checkout_session_id") == previous
@@ -80,6 +81,7 @@ def test_checkout_reuses_open_session_and_validates_company_before_granting_pro(
     assert client.post("/billing/checkout/confirm", json=body).json() == {"active": True}
     assert client.post("/billing/checkout/confirm", json=body).json() == {"active": True}
     assert company["stripe_subscription_status"] == "active"
+    assert client.get("/billing/subscription").json()["subscription_status"] == "active"
     assert client.post("/billing/checkout").status_code == 409
 
 

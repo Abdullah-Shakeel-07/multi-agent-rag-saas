@@ -15,7 +15,7 @@ export function usePlan() {
 
   return useMemo(() => {
     const plan = company?.plan || "free";
-    const subscriptionStatus = company?.stripe_subscription_status || company?.ls_subscription_status || "none";
+    const subscriptionStatus = company?.stripe_subscription_status || "none";
     const subscriptionEndsAt = company?.subscription_ends_at || null;
     const subscriptionRenewsAt = company?.subscription_renews_at || null;
 
@@ -49,7 +49,6 @@ export function usePlan() {
   }, [
     company?.plan,
     company?.stripe_subscription_status,
-    company?.ls_subscription_status,
     company?.subscription_ends_at,
     company?.subscription_renews_at,
   ]);
