@@ -3,9 +3,11 @@ Public router — thin HTTP layer for public chatbot endpoints.
 """
 
 from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from typing import Dict, Any
 
+from app.features.appointments import service as booking_service
+from app.features.appointments.schemas import BookingTurn
 from app.features.public import service
 from app.features.public.schemas import PublicCompanyInfo, PublicChatMessageRequest
 
@@ -28,8 +30,12 @@ def send_public_message(
     company_slug: str,
     data: PublicChatMessageRequest,
     request: Request,
-) -> StreamingResponse:
+) -> Response:
     company = service.get_chatbot_info_by_slug(company_slug)
+    context = data.booking.model_dump() if data.booking else {}
+    booking = booking_service.run_turn(company["company_id"], BookingTurn(message=data.message, **context))
+    if booking is not None:
+        return JSONResponse(booking.model_dump(mode="json"), headers={"Cache-Control": "no-store"})
 
     chat_id, session_id, stream = service.send_public_message(
         company=company,

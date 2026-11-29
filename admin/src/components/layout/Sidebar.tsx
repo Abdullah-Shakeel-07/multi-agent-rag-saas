@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { CalendarDays } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 import { useCompanyAppSelector } from "@/hooks/company/useCompanyAuth";
@@ -31,6 +32,12 @@ const getNavigationSections = (): NavigationSection[] => [
         name: "AI Studio",
         href: "/ai-studio",
         icon: Icons.Brain,
+        allowedUserTypes: ["company"],
+      },
+      {
+        name: "Appointments",
+        href: "/appointments",
+        icon: CalendarDays,
         allowedUserTypes: ["company"],
       },
       {

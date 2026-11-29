@@ -354,3 +354,115 @@ input[autocomplete="new-password"] {
 html {
   scroll-behavior: smooth;
 }
+
+.appointments-calendar {
+  --fc-border-color: theme("colors.slate.100");
+  --fc-page-bg-color: theme("colors.white");
+  --fc-neutral-bg-color: theme("colors.slate.50");
+  --fc-today-bg-color: transparent;
+  --fc-event-bg-color: theme("colors.teal.50");
+  --fc-event-border-color: theme("colors.teal.100");
+  --fc-event-text-color: theme("colors.teal.800");
+  --fc-popover-header-bg-color: theme("colors.slate.50");
+  --fc-popover-bg-color: theme("colors.white");
+}
+
+.dark .appointments-calendar {
+  --fc-border-color: rgb(255 255 255 / 6%);
+  --fc-page-bg-color: theme("colors.sidebar.bg");
+  --fc-neutral-bg-color: rgb(255 255 255 / 3%);
+  --fc-event-bg-color: rgb(20 184 166 / 13%);
+  --fc-event-border-color: rgb(45 212 191 / 22%);
+  --fc-event-text-color: theme("colors.teal.200");
+  --fc-popover-header-bg-color: theme("colors.sidebar.hover");
+  --fc-popover-bg-color: theme("colors.sidebar.bg");
+}
+
+.appointments-calendar .fc-scrollgrid,
+.appointments-calendar .fc-scrollgrid-section > td {
+  border-right: 0;
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.appointments-calendar .fc-scrollgrid {
+  border-top: 0;
+}
+
+.appointments-calendar .fc-col-header-cell {
+  @apply bg-neutral-50/40 dark:bg-white/[0.02];
+}
+
+.appointments-calendar .fc-col-header-cell-cushion {
+  @apply py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400;
+}
+
+.appointments-calendar .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion {
+  @apply rounded-full bg-teal-100 px-2 py-1 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200;
+}
+
+.appointments-calendar .fc-daygrid-day-frame {
+  @apply min-h-[5rem] sm:min-h-[6.5rem];
+}
+
+.appointments-calendar .fc-daygrid-day-top {
+  @apply justify-end px-1.5 pt-1.5 sm:px-2;
+}
+
+.appointments-calendar .fc-daygrid-day-number {
+  @apply inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300;
+}
+
+.appointments-calendar .fc-day-other {
+  @apply bg-neutral-50/60 dark:bg-white/[0.01];
+}
+
+.appointments-calendar .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}
+
+.appointments-calendar .fc-day-other .fc-daygrid-day-number {
+  @apply text-slate-400 dark:text-slate-500;
+}
+
+.appointments-calendar .fc-day-today .fc-daygrid-day-number {
+  @apply bg-teal-100 font-semibold text-teal-800 dark:bg-teal-500/20 dark:text-teal-200;
+}
+
+.appointments-calendar .fc-event {
+  @apply overflow-hidden rounded-md transition-opacity hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500;
+  cursor: pointer;
+}
+
+.appointments-calendar .fc-bg-event.appointment-availability {
+  @apply rounded-none bg-teal-500/10 opacity-100 dark:bg-teal-400/10;
+  cursor: default;
+}
+
+.appointments-calendar .fc-daygrid-event {
+  margin-inline: 4px;
+}
+
+.appointments-calendar .appointment-event-content {
+  @apply flex min-w-0 items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium leading-tight;
+}
+
+.appointments-calendar .appointment-event-time {
+  @apply hidden shrink-0 font-semibold opacity-80 lg:inline;
+}
+
+.appointments-calendar .fc-timegrid-event .appointment-event-time {
+  @apply inline;
+}
+
+.appointments-calendar .fc-daygrid-more-link {
+  @apply px-1.5 py-1 text-[11px] font-medium text-teal-700 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-teal-500/10;
+}
+
+.appointments-calendar .fc-timegrid-slot-label-cushion {
+  @apply px-2 text-[11px] text-slate-500 dark:text-slate-400;
+}
+
+.appointments-calendar .fc-popover {
+  @apply overflow-hidden rounded-lg shadow-lg;
+}

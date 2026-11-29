@@ -73,6 +73,8 @@
     let isOpen = false;
     let chatId = null;
     let messages = [];
+    let bookingState = null;
+    let bookingReceipt = null;
     let isLoading = false;
     let companyInfo = null;
 
@@ -306,16 +308,63 @@
 
       @media (max-width: 480px) {
         .rag-modal {
-          left: 8px;
-          right: 8px;
-          bottom: 8px;
-          top: 8px;
-          width: auto;
-          max-width: none;
-          height: auto;
-          max-height: none;
+          max-width: calc(100vw - 40px);
+          max-height: min(66dvh, calc(100dvh - 104px));
         }
       }
+
+      .rag-modal.expanded {
+        bottom: max(24px, env(safe-area-inset-bottom));
+        width: 620px;
+        height: 720px;
+        max-height: calc(100dvh - 48px);
+      }
+
+      @media (max-width: 480px) {
+        .rag-modal.expanded {
+          max-height: min(78dvh, calc(100dvh - 48px));
+        }
+      }
+
+      .rag-header-actions, .rag-booking-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .rag-booking-controls {
+        margin: 0 0 12px;
+        max-height: 12rem;
+        overflow-y: auto;
+        flex-shrink: 0;
+      }
+
+      .rag-booking-controls button, .rag-booking-controls select, .rag-booking-start {
+        font: inherit;
+        font-size: 13px;
+        border: 1px solid ${colors.border};
+        border-radius: 8px;
+        padding: 6px 10px;
+        background: ${colors.bg};
+        color: ${colors.text};
+      }
+
+      .rag-booking-controls button, .rag-booking-start {
+        cursor: pointer;
+      }
+
+      .rag-booking-controls .rag-booking-confirm {
+        background: ${colors.bgInput};
+        border-color: ${primaryColor};
+        font-weight: 600;
+      }
+
+      .rag-booking-start {
+        margin: 0 16px 8px;
+        align-self: flex-start;
+      }
+
+      .rag-booking-start[hidden], .rag-booking-start:disabled { display: none; }
 
       .rag-header {
         padding: ${headerPadding};
@@ -659,9 +708,14 @@
               ${showHeaderSubtitle && subtitleText ? `<p class="rag-subtitle">${subtitleText}</p>` : ''}
             </div>
           </div>
-          <button class="rag-close-btn" aria-label="Close">
+          <div class="rag-header-actions">
+          <button type="button" class="rag-close-btn rag-expand-btn" aria-label="Expand chat" title="Expand chat" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4H4v5 M15 4h5v5 M20 15v5h-5 M4 15v5h5"></path></svg>
+          </button>
+          <button type="button" class="rag-close-btn" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isMinimal ? '2' : isBubbles ? '2.5' : '2'}"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>
+          </div>
         </div>
         <div class="rag-messages">
           ${(welcomeText || subtitleText) ? `<div class="rag-welcome ${suggestedMessages.length ? '' : 'rag-welcome-centered'}">
@@ -672,6 +726,7 @@
             ${suggestedMessages.map(msg => `<button class="rag-suggested-btn">${escapeHtml(msg)}</button>`).join('')}
           </div>
         </div>
+        <button type="button" class="rag-booking-start" hidden>Book an appointment</button>
         <div class="rag-input-area">
           <div class="rag-input-wrapper">
             <textarea class="rag-input" placeholder="${placeholderText}" rows="1"></textarea>
@@ -689,11 +744,37 @@
     // DOM elements
     const toggleBtn = container.querySelector('.rag-toggle-btn');
     const modal = container.querySelector('.rag-modal');
-    const closeBtn = container.querySelector('.rag-close-btn');
+    const closeBtn = container.querySelector('.rag-close-btn[aria-label="Close"]');
+    const expandBtn = container.querySelector('.rag-expand-btn');
+    const bookingStart = container.querySelector('.rag-booking-start');
     const messagesContainer = container.querySelector('.rag-messages');
     const input = container.querySelector('.rag-input');
     const sendBtn = container.querySelector('.rag-send-btn');
     const headerTitle = container.querySelector('.rag-title');
+
+    async function fetchBookingStatus() {
+      try {
+        const response = await fetch(`${apiUrl}/public/chatbot/${companySlug}/booking`);
+        if (response.ok) {
+          const { enabled } = await response.json();
+          bookingStart.hidden = !enabled;
+        }
+      } catch {
+        bookingStart.hidden = true;
+      }
+    }
+
+    function setExpanded(expanded) {
+      modal.classList.toggle('expanded', expanded);
+      const label = expanded ? 'Restore chat size' : 'Expand chat';
+      expandBtn.setAttribute('aria-label', label);
+      expandBtn.setAttribute('aria-pressed', String(expanded));
+      expandBtn.title = label;
+      expandBtn.querySelector('path').setAttribute('d', expanded
+        ? 'M4 9h5V4 M20 9h-5V4 M15 20v-5h5 M9 20v-5H4'
+        : 'M9 4H4v5 M15 4h5v5 M20 15v5h-5 M4 15v5h5');
+      scrollToBottom();
+    }
 
     // Fetch company info
     async function fetchCompanyInfo() {
@@ -722,6 +803,7 @@
     function closeChat() {
       isOpen = false;
       modal.classList.remove('open');
+      setExpanded(false);
       toggleBtn.classList.remove('open');
     }
 
@@ -821,8 +903,54 @@
       if (el) el.remove();
     }
 
-    async function sendMessage() {
-      const message = input.value.trim();
+    function renderBooking(reply) {
+      bookingState = reply.state;
+      if (reply.receipt) bookingReceipt = reply.receipt;
+      const bubble = addBotMessage('');
+      const content = bubble.querySelector('.rag-message-content');
+      content.style.whiteSpace = 'pre-wrap';
+      content.textContent = reply.message;
+      input.inputMode = reply.input_kind === 'email' ? 'email'
+        : reply.input_kind === 'phone' ? 'tel' : 'text';
+      scrollToBottom();
+
+      const choices = reply.choices.filter(choice => choice.action !== 'cancel');
+      if (!choices.length && !reply.available_dates?.length) return;
+      const controls = document.createElement('div');
+      controls.className = 'rag-booking-controls';
+      if (reply.input_kind === 'date') {
+        const calendar = document.createElement('select');
+        calendar.add(new Option('Choose a date', ''));
+        for (const day of reply.available_dates) {
+          const label = new Date(day + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'full' });
+          calendar.add(new Option(label, day));
+        }
+        calendar.setAttribute('aria-label', 'Appointment date');
+        const choose = document.createElement('button');
+        choose.type = 'button';
+        choose.textContent = 'Show times';
+        choose.disabled = true;
+        calendar.addEventListener('change', () => { choose.disabled = !calendar.value; });
+        choose.addEventListener('click', () => {
+          if (calendar.value) sendMessage(calendar.value);
+          else calendar.focus();
+        });
+        controls.append(calendar, choose);
+      }
+      for (const choice of choices) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = choice.label;
+        if (choice.action === 'confirm') button.className = 'rag-booking-confirm';
+        button.addEventListener('click', () => sendMessage(choice.label, choice.action));
+        controls.appendChild(button);
+      }
+      messagesContainer.appendChild(controls);
+      scrollToBottom();
+    }
+
+    async function sendMessage(directMessage, action) {
+      const message = (typeof directMessage === 'string' ? directMessage : input.value).trim();
       if (!message || isLoading) return;
 
       isLoading = true;
@@ -831,6 +959,9 @@
       sendBtn.disabled = true;
       hideSuggested();
 
+      const oldControls = messagesContainer.querySelector('.rag-booking-controls');
+      oldControls?.remove();
+      bookingStart.disabled = true;
       addMessage(message, true);
       showTyping();
 
@@ -838,55 +969,56 @@
         const response = await fetch(`${apiUrl}/public/chatbot/${companySlug}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message, chat_id: chatId })
+          body: JSON.stringify({ message, chat_id: chatId, booking: { state: bookingState, action, receipt: bookingReceipt, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } })
         });
 
+        if (response.status === 410) {
+          hideTyping();
+          bookingState = null;
+          input.inputMode = 'text';
+          addBotMessage('Your booking session expired. Ask to book an appointment to start again.');
+          return;
+        }
         if (!response.ok) throw new Error('Failed');
+        if (response.headers.get('Content-Type')?.includes('application/json')) {
+          const reply = await response.json();
+          hideTyping();
+          renderBooking(reply);
+          return;
+        }
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
+        let pending = '';
         let aiDiv = null;
         let fullResponse = '';
 
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-
-          const chunk = decoder.decode(value);
-          const lines = chunk.split('\n');
+          pending += decoder.decode(value, { stream: true });
+          const lines = pending.split('\n');
+          pending = lines.pop();
 
           for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              try {
-                const data = JSON.parse(line.slice(6));
-                if (data.type === 'start') {
-                  chatId = data.chat_id;
-                } else if (data.type === 'chunk' && data.content) {
-                  fullResponse += data.content;
-                  if (!aiDiv) {
-                    // Replace typing indicator in-place to avoid any gap
-                    const typingEl = document.getElementById('rag-typing');
-                    if (typingEl) {
-                      typingEl.removeAttribute('id');
-                      typingEl.innerHTML = `<div class="rag-message-content"></div>`;
-                      aiDiv = typingEl;
-                    } else {
-                      aiDiv = addBotMessage('');
-                    }
-                  }
-                  aiDiv.querySelector('.rag-message-content').innerHTML = renderMarkdown(fullResponse) + '<span class="rag-cursor"></span>';
-                  scrollToBottom();
-                } else if (data.type === 'end' && aiDiv) {
-                  // Final render without cursor
-                  aiDiv.querySelector('.rag-message-content').innerHTML = renderMarkdown(fullResponse);
-
-                } else if (data.type === 'error') {
-                  throw new Error(data.error);
-                }
-              } catch (e) {}
+            if (!line.startsWith('data: ')) continue;
+            const data = JSON.parse(line.slice(6));
+            if (data.type === 'start') {
+              chatId = data.chat_id;
+            } else if (data.type === 'chunk' && data.content) {
+              fullResponse += data.content;
+              if (!aiDiv) {
+                hideTyping();
+                aiDiv = addBotMessage('');
+              }
+              aiDiv.querySelector('.rag-message-content').innerHTML = renderMarkdown(fullResponse) + '<span class="rag-cursor"></span>';
+              scrollToBottom();
+            } else if (data.type === 'error') {
+              throw new Error(data.error);
             }
           }
         }
+        if (aiDiv) aiDiv.querySelector('.rag-message-content').innerHTML = renderMarkdown(fullResponse);
 
         // Safety: hide typing if no chunks arrived
         hideTyping();
@@ -897,8 +1029,10 @@
       } catch (e) {
         hideTyping();
         addBotMessage('Sorry, something went wrong. Please try again.');
+        if (oldControls && bookingState) messagesContainer.appendChild(oldControls);
       } finally {
         isLoading = false;
+        bookingStart.disabled = Boolean(bookingState);
         updateSendButton();
       }
     }
@@ -929,12 +1063,19 @@
     // Events
     toggleBtn.addEventListener('click', toggleChat);
     closeBtn.addEventListener('click', closeChat);
+    expandBtn.addEventListener('click', () => setExpanded(!modal.classList.contains('expanded')));
+    bookingStart.addEventListener('click', () => sendMessage('Book an appointment', 'start'));
     sendBtn.addEventListener('click', sendMessage);
     input.addEventListener('input', () => { updateSendButton(); autoResize(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) closeChat(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !isOpen || !container.contains(document.activeElement)) return;
+      if (modal.classList.contains('expanded')) setExpanded(false);
+      else closeChat();
+    });
 
     fetchCompanyInfo();
+    fetchBookingStatus();
 
     // Auto-open after delay
     if (autoOpenDelay > 0) {

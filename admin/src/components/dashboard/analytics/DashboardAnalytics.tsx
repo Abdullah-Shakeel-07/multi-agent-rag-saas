@@ -229,17 +229,7 @@ const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
     <div className={`space-y-6 ${className}`}>
       {/* Section header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="block w-[3px] h-5 rounded-r-full bg-teal-400" />
-          <div>
-            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white tracking-[-0.02em] leading-none">
-              Overview
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-              Last 7 days
-            </p>
-          </div>
-        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Last 7 days</p>
         <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-400">
           <span className="relative flex h-1.5 w-1.5">
             <span className="absolute inset-0 rounded-full bg-teal-400 animate-ping opacity-60" />

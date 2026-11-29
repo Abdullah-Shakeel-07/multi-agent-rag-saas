@@ -86,36 +86,28 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-7xl mx-auto pb-16">
-
-      {/* ── Page header ── */}
-      <div className="flex items-center justify-between mb-6 pt-1">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-          Settings
-        </h1>
-
-        {changes.hasChanges && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => resetChanges()}
-              disabled={loading}
-              className="px-3.5 py-1.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 rounded-full border border-neutral-200 dark:border-white/[0.06] hover:bg-neutral-50 dark:hover:bg-white/[0.04] transition-all disabled:opacity-40"
-            >
-              Discard
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={loading}
-              className="px-4 py-1.5 text-sm font-semibold text-white bg-primary-600 hover:bg-teal-500 dark:hover:bg-teal-500/25 dark:border dark:border-teal-500/30 rounded-full transition-all disabled:opacity-40 flex items-center gap-2 min-w-[68px] justify-center"
-            >
-              {loading ? (
-                <IOSLoader size="sm" color="white" />
-              ) : (
-                "Save"
-              )}
-            </button>
-          </div>
-        )}
-      </div>
+      {changes.hasChanges && (
+        <div className="mb-6 flex items-center justify-end gap-2">
+          <button
+            onClick={() => resetChanges()}
+            disabled={loading}
+            className="px-3.5 py-1.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 rounded-full border border-neutral-200 dark:border-white/[0.06] hover:bg-neutral-50 dark:hover:bg-white/[0.04] transition-all disabled:opacity-40"
+          >
+            Discard
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={loading}
+            className="px-4 py-1.5 text-sm font-semibold text-white bg-primary-600 hover:bg-teal-500 dark:hover:bg-teal-500/25 dark:border dark:border-teal-500/30 rounded-full transition-all disabled:opacity-40 flex items-center gap-2 min-w-[68px] justify-center"
+          >
+            {loading ? (
+              <IOSLoader size="sm" color="white" />
+            ) : (
+              "Save"
+            )}
+          </button>
+        </div>
+      )}
 
       {/* ── Toasts ── */}
       {error && (

@@ -188,21 +188,12 @@ export default function EmbedPage() {
 
   return (
     <div className="max-w-7xl mx-auto animate-in">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Embed Widget</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Customize and deploy your chat widget
-          </p>
+      {saving && (
+        <div role="status" className="mb-4 flex items-center justify-end gap-2 text-sm text-slate-500 dark:text-slate-400">
+          <IOSLoader size="sm" color="primary" />
+          <span>Saving…</span>
         </div>
-        {saving && (
-          <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            <IOSLoader size="sm" color="primary" />
-            <span>Saving...</span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Requirements Warning */}
       {(!slug || !isPublished) && (
@@ -839,10 +830,10 @@ export default function EmbedPage() {
                   <button
                     onClick={() => window.open(`${apiUrl}/preview/${slug}`, "_blank")}
                     className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-                    title="Open full-screen preview"
+                    title="Open preview in a new tab"
                   >
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
-                    Full screen
+                    Open preview
                   </button>
                 )}
               </div>

@@ -14,10 +14,18 @@ class PublicCompanyInfo(BaseModel):
     enable_user_portal: bool = True
 
 
+class BookingChatContext(BaseModel):
+    timezone: str | None = Field(default=None, max_length=128)
+    receipt: str | None = Field(default=None, max_length=1024)
+    state: str | None = Field(default=None, max_length=6000)
+    action: str | None = Field(default=None, max_length=80)
+
+
 class PublicChatMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
     chat_id: Optional[str] = None
     model: str = "Llama-large"
+    booking: BookingChatContext | None = None
 
 
 class PublicEmbedSettingsResponse(BaseModel):

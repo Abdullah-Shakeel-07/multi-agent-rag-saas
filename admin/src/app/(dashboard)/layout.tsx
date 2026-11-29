@@ -29,11 +29,11 @@ export default function DashboardLayout({
         <ThemeHydrator />
         <CompanyProtectedRoute>
           <div className="h-screen overflow-hidden bg-sidebar-bg flex">
-            <div className="w-72 flex-shrink-0 h-screen fixed left-0 top-0 z-10">
+            <div className="fixed inset-y-0 left-0 z-30 md:z-10 md:w-72">
               <Sidebar isOpen={sidebarOpen} onClose={handleSidebarClose} />
             </div>
 
-            <div className="flex-1 ml-72 bg-neutral-50 dark:bg-sidebar-bg h-screen overflow-y-auto smooth-scroll-container">
+            <div className="min-w-0 flex-1 md:ml-72 bg-neutral-50 dark:bg-sidebar-bg h-screen overflow-y-auto smooth-scroll-container">
               <Header
                 onMenuToggle={handleMenuToggle}
                 showMobileMenuButton={true}

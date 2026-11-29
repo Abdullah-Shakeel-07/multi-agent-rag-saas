@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   MessageCircle,
   Mail,
@@ -42,6 +43,15 @@ interface ChatMessage {
   content: string;
 }
 
+interface BookingReply {
+  available_dates?: string[];
+  receipt?: string;
+  message: string;
+  state: string | null;
+  choices: { label: string; action: string }[];
+  input_kind: string;
+}
+
 export default function WidgetPreview({
   settings,
   chatbotTitle,
@@ -49,11 +59,17 @@ export default function WidgetPreview({
   companySlug,
 }: WidgetPreviewProps) {
   const [isOpen, setIsOpen] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const [bookingEnabled, setBookingEnabled] = useState(false);
+  const [booking, setBooking] = useState<BookingReply | null>(null);
+  const [bookingDate, setBookingDate] = useState("");
+  const bookingReceipt = useRef<string | null>(null);
+  const sending = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const {
@@ -105,15 +121,31 @@ export default function WidgetPreview({
 
   const title = chatbotTitle || companyName || "Chat Assistant";
 
-  // Scroll to bottom only when a new message is added (not on streaming content updates)
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+    const list = messagesRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages.length, isLoading, expanded]);
 
-  const sendMessage = useCallback(async (directMessage?: string) => {
+  useEffect(() => {
+    if (!companySlug) return;
+    const controller = new AbortController();
+    setBookingEnabled(false);
+    fetch(`${API_CONFIG.BASE_URL}/public/chatbot/${companySlug}/booking`, { signal: controller.signal })
+      .then(async (response) => {
+        if (response.ok) {
+          const { enabled } = await response.json();
+          if (!controller.signal.aborted) setBookingEnabled(enabled);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [companySlug]);
+
+  const sendMessage = useCallback(async (directMessage?: string, action?: string) => {
     const msg = (directMessage || inputValue).trim();
-    if (!msg || isLoading || !companySlug) return;
+    if (!msg || sending.current || !companySlug) return;
 
+    sending.current = true;
     setInputValue("");
     setIsLoading(true);
     setMessages((prev) => [...prev, { role: "user", content: msg }]);
@@ -124,55 +156,59 @@ export default function WidgetPreview({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: msg, chat_id: chatId }),
+          body: JSON.stringify({
+            message: msg, chat_id: chatId, booking: { state: booking?.state, action, receipt: bookingReceipt.current, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          }),
         }
       );
 
+      if (response.status === 410) {
+        setBooking(null);
+        setMessages((prev) => [...prev, {
+          role: "bot", content: "Your booking session expired. Ask to book an appointment to start again.",
+        }]);
+        return;
+      }
       if (!response.ok) throw new Error("Failed");
+      if (response.headers.get("Content-Type")?.includes("application/json")) {
+        const reply: BookingReply = await response.json();
+        if (reply.receipt) bookingReceipt.current = reply.receipt;
+        setBooking(reply);
+        setBookingDate("");
+        setMessages((prev) => [...prev, { role: "bot", content: reply.message }]);
+        return;
+      }
 
       const reader = response.body?.getReader();
       if (!reader) throw new Error("No reader");
       const decoder = new TextDecoder();
       let fullResponse = "";
       let botMsgAdded = false;
+      let pending = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split("\n");
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
 
         for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.type === "start") {
-                setChatId(data.chat_id);
-              } else if (data.type === "chunk" && data.content) {
-                fullResponse += data.content;
-
-                const currentResponse = fullResponse;
-                if (!botMsgAdded) {
-                  botMsgAdded = true;
-                  setMessages((prev) => [
-                    ...prev,
-                    { role: "bot", content: currentResponse },
-                  ]);
-                } else {
-                  setMessages((prev) => {
-                    const updated = [...prev];
-                    updated[updated.length - 1] = {
-                      role: "bot",
-                      content: currentResponse,
-                    };
-                    return updated;
-                  });
-                }
-              }
-            } catch {
-              // ignore parse errors
+          if (!line.startsWith("data: ")) continue;
+          const data = JSON.parse(line.slice(6));
+          if (data.type === "start") {
+            setChatId(data.chat_id);
+          } else if (data.type === "chunk" && data.content) {
+            fullResponse += data.content;
+            const message: ChatMessage = { role: "bot", content: fullResponse };
+            if (botMsgAdded) {
+              setMessages((prev) => [...prev.slice(0, -1), message]);
+            } else {
+              botMsgAdded = true;
+              setMessages((prev) => [...prev, message]);
             }
+          } else if (data.type === "error") {
+            throw new Error(data.error);
           }
         }
       }
@@ -182,9 +218,10 @@ export default function WidgetPreview({
         { role: "bot", content: "Sorry, something went wrong. Please try again." },
       ]);
     } finally {
+      sending.current = false;
       setIsLoading(false);
     }
-  }, [inputValue, isLoading, companySlug, chatId]);
+  }, [inputValue, companySlug, chatId, booking]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -237,6 +274,7 @@ export default function WidgetPreview({
   );
 
   const showWelcome = messages.length === 0;
+  const bookingChoices = booking?.choices.filter((choice) => choice.action !== "cancel") ?? [];
 
   // Template-specific styles
   const getModalStyles = (): React.CSSProperties => {
@@ -254,6 +292,15 @@ export default function WidgetPreview({
       visibility: isOpen ? "visible" : "hidden",
       transform: isOpen ? "translateY(0)" : "translateY(10px)",
     };
+
+    if (expanded) {
+      Object.assign(base, {
+        position: "fixed", bottom: "max(24px, env(safe-area-inset-bottom))",
+        width: 620, height: 720, maxWidth: "calc(100vw - 40px)", maxHeight: "var(--booking-expanded-height, calc(100dvh - 48px))",
+        zIndex: 999999,
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      });
+    }
 
     if (chatTemplate === "bubbles") {
       return { ...base, borderRadius: 24 };
@@ -308,6 +355,19 @@ export default function WidgetPreview({
   };
 
   const renderHeader = () => {
+    const resize = (
+      <button type="button" aria-pressed={expanded}
+        aria-label={expanded ? "Restore chat size" : "Expand chat"}
+        title={expanded ? "Restore chat size" : "Expand chat"}
+        className="flex h-8 w-8 items-center justify-center rounded-md hover:opacity-80"
+        style={{ color: chatTemplate === "minimal" ? colors.textMuted : "#fff" }}
+        onClick={() => setExpanded(!expanded)}>
+        <svg width={chatTemplate === "minimal" ? 16 : 18} height={chatTemplate === "minimal" ? 16 : 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <path d={expanded ? "M4 9h5V4 M20 9h-5V4 M15 20v-5h5 M9 20v-5H4" : "M9 4H4v5 M15 4h5v5 M20 15v5h-5 M4 15v5h5"} />
+        </svg>
+      </button>
+    );
+    const close = () => { setIsOpen(false); setExpanded(false); };
     if (chatTemplate === "minimal") {
       return (
         <div
@@ -326,8 +386,10 @@ export default function WidgetPreview({
               )}
             </div>
           </div>
-          <button
-            onClick={() => setIsOpen(false)}
+          <div className="flex items-center gap-1">
+          {resize}
+          <button type="button" aria-label="Close chat"
+            onClick={close}
             className="flex items-center justify-center transition-colors"
             style={{
               width: 28,
@@ -344,6 +406,7 @@ export default function WidgetPreview({
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
+          </div>
         </div>
       );
     }
@@ -366,8 +429,10 @@ export default function WidgetPreview({
               )}
             </div>
           </div>
-          <button
-            onClick={() => setIsOpen(false)}
+          <div className="flex items-center gap-1">
+          {resize}
+          <button type="button" aria-label="Close chat"
+            onClick={close}
             className="flex items-center justify-center transition-colors"
             style={{
               width: 32,
@@ -384,6 +449,7 @@ export default function WidgetPreview({
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
+          </div>
         </div>
       );
     }
@@ -404,8 +470,10 @@ export default function WidgetPreview({
             </div>
           )}
         </div>
-        <button
-          onClick={() => setIsOpen(false)}
+        <div className="flex items-center gap-1">
+        {resize}
+        <button type="button" aria-label="Close chat"
+          onClick={close}
           className="flex items-center justify-center transition-colors"
           style={{
             width: 32,
@@ -422,6 +490,7 @@ export default function WidgetPreview({
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
         </button>
+        </div>
       </div>
     );
   };
@@ -695,6 +764,139 @@ export default function WidgetPreview({
     );
   };
 
+  const modal = (
+    <div
+      className="rag-preview-modal absolute flex flex-col overflow-hidden transition-all duration-200"
+      style={getModalStyles()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && expanded) {
+          event.stopPropagation();
+          setExpanded(false);
+        }
+      }}
+    >
+      {/* Header */}
+      {renderHeader()}
+
+      {/* Messages area */}
+      <div
+        ref={messagesRef}
+        className="flex-1 flex flex-col overflow-y-auto"
+        style={{ padding: chatTemplate === "minimal" ? "12px 14px" : "8px 16px" }}
+      >
+        {showWelcome ? renderWelcome() : (
+          <>
+            {messages.map((msg, i) => renderMessage(msg, i))}
+            {isLoading && messages[messages.length - 1]?.role === "user" && (
+              <div className="flex items-start gap-2" style={{ marginBottom: 8 }}>
+                <BotAvatar />
+                <div className="flex gap-1" style={{ padding: "8px 0" }}>
+                  {[0, 1, 2].map((d) => (
+                    <div
+                      key={d}
+                      style={{
+                        width: 6,
+                        height: 6,
+                        background: colors.textMuted,
+                        borderRadius: "50%",
+                        animation: `rag-preview-bounce 1.4s infinite ease-in-out`,
+                        animationDelay: `${-0.32 + d * 0.16}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {!messages.some((m) => m.role === "user") && renderSuggestions()}
+            {booking?.state && !isLoading && (booking.available_dates?.length || bookingChoices.length > 0) && (
+              <div className="mb-3 flex max-h-48 shrink-0 flex-wrap gap-1.5 overflow-y-auto">
+                {Boolean(booking.available_dates?.length) && (
+                  <>
+                    <select aria-label="Appointment date" value={bookingDate}
+                      onChange={(event) => setBookingDate(event.target.value)}
+                      className="rounded-lg border px-2 py-1 text-sm"
+                      style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}>
+                      <option value="">Choose a date</option>
+                      {booking.available_dates?.map((day) => (
+                        <option key={day} value={day}>{new Date(day + "T12:00:00").toLocaleDateString(undefined, { dateStyle: "full" })}</option>
+                      ))}
+                    </select>
+                    <button type="button" disabled={!bookingDate} onClick={() => sendMessage(bookingDate)}
+                      className="rounded-lg border px-2 py-1 text-sm disabled:opacity-50"
+                      style={{ color: colors.text, borderColor: colors.border }}>Show times</button>
+                  </>
+                )}
+                {bookingChoices.map((choice) => (
+                  <button type="button" key={choice.action} onClick={() => sendMessage(choice.label, choice.action)}
+                    className="rounded-lg border px-2 py-1 text-sm"
+                    style={{
+                      color: colors.text,
+                      borderColor: choice.action === "confirm" ? primaryColor : colors.border,
+                      background: choice.action === "confirm" ? colors.bgInput : undefined,
+                      fontWeight: choice.action === "confirm" ? 600 : undefined,
+                    }}>{choice.label}</button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {bookingEnabled && !booking?.state && (
+        <button type="button" onClick={() => sendMessage("Book an appointment", "start")} disabled={isLoading}
+          className="mx-4 mt-2 self-start rounded-lg border px-2.5 py-1.5 text-sm disabled:opacity-50"
+          style={{ color: colors.text, borderColor: colors.border }}>Book an appointment</button>
+      )}
+
+      {/* Input area */}
+      <div style={{ padding: chatTemplate === "minimal" ? "12px 14px" : 16, flexShrink: 0 }}>
+        <div className="flex items-center" style={getInputWrapperStyles()}>
+          <textarea
+            ref={inputRef}
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholderText}
+            inputMode={booking?.input_kind === "email" ? "email" : booking?.input_kind === "phone" ? "tel" : "text"}
+            rows={1}
+            style={{
+              flex: 1,
+              border: "none",
+              background: "transparent",
+              color: colors.text,
+              fontSize: chatTemplate === "minimal" ? 13 : 14,
+              resize: "none",
+              outline: "none",
+              maxHeight: 80,
+              minHeight: 20,
+              lineHeight: "20px",
+              padding: 0,
+              fontFamily: "inherit",
+              display: "flex",
+              alignItems: "center",
+            }}
+          />
+          {renderSendButton()}
+        </div>
+      </div>
+
+      {/* Powered by */}
+      {!hideBranding && (
+        <div
+          className="text-center"
+          style={{
+            padding: 8,
+            fontSize: 10,
+            color: colors.textMuted,
+            borderTop: `1px solid ${colors.border}`,
+          }}
+        >
+          Powered by Multi-Agent RAG SaaS
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div
       className="relative w-full overflow-hidden rounded-lg"
@@ -772,97 +974,13 @@ export default function WidgetPreview({
         </span>
       </button>
 
-      {/* Chat Modal */}
-      <div
-        className="absolute flex flex-col overflow-hidden transition-all duration-200"
-        style={getModalStyles()}
-      >
-        {/* Header */}
-        {renderHeader()}
-
-        {/* Messages area */}
-        <div
-          className="flex-1 flex flex-col overflow-y-auto"
-          style={{ padding: chatTemplate === "minimal" ? "12px 14px" : "8px 16px" }}
-        >
-          {showWelcome ? renderWelcome() : (
-            <>
-              {messages.map((msg, i) => renderMessage(msg, i))}
-              {isLoading && messages[messages.length - 1]?.role === "user" && (
-                <div className="flex items-start gap-2" style={{ marginBottom: 8 }}>
-                  <BotAvatar />
-                  <div className="flex gap-1" style={{ padding: "8px 0" }}>
-                    {[0, 1, 2].map((d) => (
-                      <div
-                        key={d}
-                        style={{
-                          width: 6,
-                          height: 6,
-                          background: colors.textMuted,
-                          borderRadius: "50%",
-                          animation: `rag-preview-bounce 1.4s infinite ease-in-out`,
-                          animationDelay: `${-0.32 + d * 0.16}s`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-              {!messages.some((m) => m.role === "user") && renderSuggestions()}
-              <div ref={messagesEndRef} />
-            </>
-          )}
-        </div>
-
-        {/* Input area */}
-        <div style={{ padding: chatTemplate === "minimal" ? "12px 14px" : 16, flexShrink: 0 }}>
-          <div className="flex items-center" style={getInputWrapperStyles()}>
-            <textarea
-              ref={inputRef}
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={placeholderText}
-              rows={1}
-              style={{
-                flex: 1,
-                border: "none",
-                background: "transparent",
-                color: colors.text,
-                fontSize: chatTemplate === "minimal" ? 13 : 14,
-                resize: "none",
-                outline: "none",
-                maxHeight: 80,
-                minHeight: 20,
-                lineHeight: "20px",
-                padding: 0,
-                fontFamily: "inherit",
-                display: "flex",
-                alignItems: "center",
-              }}
-            />
-            {renderSendButton()}
-          </div>
-        </div>
-
-        {/* Powered by */}
-        {!hideBranding && (
-          <div
-            className="text-center"
-            style={{
-              padding: 8,
-              fontSize: 10,
-              color: colors.textMuted,
-              borderTop: `1px solid ${colors.border}`,
-            }}
-          >
-            Powered by Multi-Agent RAG SaaS
-          </div>
-        )}
-      </div>
+      {expanded ? createPortal(modal, document.body) : modal}
 
       {/* Animations */}
       <style>{`
+        @media (max-width: 480px) {
+          .rag-preview-modal { --booking-expanded-height: min(78dvh, calc(100dvh - 48px)); }
+        }
         @keyframes rag-preview-blink {
           0%, 50% { opacity: 1; }
           51%, 100% { opacity: 0; }

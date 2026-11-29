@@ -1,6 +1,8 @@
 # API (FastAPI)
 
-Planned layout:
+See the [local backend setup](../README.md#run-the-backend) for environment variables, migrations, and the startup command.
+
+## Layout
 
 ```
 api/
@@ -13,6 +15,7 @@ api/
 │   │   ├── documents/
 │   │   ├── public/
 │   │   ├── analytics/
+│   │   ├── appointments/
 │   │   └── billing/
 │   ├── services/      shared building blocks
 │   │   ├── rag/

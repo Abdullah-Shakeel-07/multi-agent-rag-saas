@@ -247,9 +247,9 @@ export default function AIStudioPage() {
           <div className="inline-flex items-center justify-center h-16 w-16 rounded-2xl bg-neutral-100 dark:bg-white/[0.04]">
             <Icons.Shield className="h-8 w-8 text-slate-400 dark:text-slate-400" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
             Access Restricted
-          </h1>
+          </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">
             This section is only available to company accounts.
           </p>
@@ -278,15 +278,8 @@ export default function AIStudioPage() {
   return (
     <>
       <div className="max-w-7xl mx-auto space-y-6">
-        {/* Header with save/discard */}
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">AI Studio</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Knowledge base, model, and behavior
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
+        {(hasAIChanges || saveSuccess) && (
+          <div className="flex items-center justify-end gap-2.5">
             {hasAIChanges && (
               <>
                 <button
@@ -316,7 +309,7 @@ export default function AIStudioPage() {
               </div>
             )}
           </div>
-        </div>
+        )}
 
         {/* Error notification */}
         {error && (
