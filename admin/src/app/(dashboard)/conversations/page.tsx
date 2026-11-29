@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { companyApi } from "@/utils/company/api";
 import { Icons, IOSContentLoader} from "@/components/ui";
 import IOSLoader from "@/components/ui/IOSLoader";
+import PaginationFooter from "@/components/ui/PaginationFooter";
 import ConversationDrawer from "@/components/conversations/ConversationDrawer";
 
 interface ConversationListItem {
@@ -24,7 +25,6 @@ interface ConversationsListResponse {
   total_pages: number;
 }
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const DEFAULT_PAGE_SIZE = 25;
 
 const fmtRelative = (iso: string) => {
@@ -113,17 +113,6 @@ export default function ConversationsPage() {
   return (
     <>
       <div className="max-w-7xl mx-auto pb-8 space-y-5">
-        {/* Header */}
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Conversations
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Embed widget chat history.{" "}
-            <span className="text-slate-700 dark:text-slate-300 font-medium">{total}</span> total
-          </p>
-        </div>
-
         {error && (
           <div className="flex items-center gap-3 bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-900/40 rounded-lg p-3.5">
             <Icons.AlertTriangle className="h-4 w-4 text-error-500 dark:text-error-400 flex-shrink-0" />
@@ -298,108 +287,5 @@ function EmptyState({
       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{title}</p>
       <p className="text-xs text-slate-400 dark:text-slate-400 mt-1 max-w-xs mx-auto">{hint}</p>
     </div>
-  );
-}
-
-function PaginationFooter({
-  startNum,
-  endNum,
-  total,
-  pageSize,
-  setPageSize,
-  page,
-  totalPages,
-  setPage,
-}: {
-  startNum: number;
-  endNum: number;
-  total: number;
-  pageSize: number;
-  setPageSize: (n: number) => void;
-  page: number;
-  totalPages: number;
-  setPage: React.Dispatch<React.SetStateAction<number>>;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-slate-100 dark:border-white/[0.06] bg-neutral-50/40 dark:bg-white/[0.02] text-xs text-slate-500 dark:text-slate-400">
-      <div className="flex items-center gap-3">
-        <span>
-          <span className="font-semibold text-slate-700 dark:text-slate-300">
-            {startNum}–{endNum}
-          </span>{" "}
-          of <span className="font-semibold text-slate-700 dark:text-slate-300">{total}</span>
-        </span>
-        <span className="text-slate-300 dark:text-slate-600">·</span>
-        <label className="flex items-center gap-1.5">
-          <span>Rows</span>
-          <select
-            value={pageSize}
-            onChange={(e) => setPageSize(parseInt(e.target.value))}
-            className="rounded-md border border-slate-200 dark:border-white/[0.10] bg-white dark:bg-white/[0.04] px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:focus:ring-teal-500/40 focus:border-teal-400 dark:focus:border-teal-500/50"
-          >
-            {PAGE_SIZE_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className="flex items-center gap-1">
-        <PageBtn onClick={() => setPage(1)} disabled={page === 1} title="First page">
-          <Icons.ChevronLeft className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
-          <Icons.ChevronLeft className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400 -ml-2.5" />
-        </PageBtn>
-        <PageBtn
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-          disabled={page === 1}
-          title="Previous page"
-        >
-          <Icons.ChevronLeft className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
-        </PageBtn>
-        <span className="px-3 font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-          {page} / {totalPages}
-        </span>
-        <PageBtn
-          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          disabled={page >= totalPages}
-          title="Next page"
-        >
-          <Icons.ChevronRight className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
-        </PageBtn>
-        <PageBtn
-          onClick={() => setPage(totalPages)}
-          disabled={page >= totalPages}
-          title="Last page"
-        >
-          <Icons.ChevronRight className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
-          <Icons.ChevronRight className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400 -ml-2.5" />
-        </PageBtn>
-      </div>
-    </div>
-  );
-}
-
-function PageBtn({
-  children,
-  onClick,
-  disabled,
-  title,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  title: string;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className="inline-flex items-center px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-white/[0.04] rounded-md transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed"
-    >
-      {children}
-    </button>
   );
 }
