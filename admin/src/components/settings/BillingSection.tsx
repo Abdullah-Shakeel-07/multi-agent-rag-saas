@@ -5,7 +5,8 @@ import {
   useCompanyAppSelector,
   useCompanyAppDispatch,
 } from "@/hooks/company/useCompanyAuth";
-import { verifyCompanyToken } from "@/store/company/slices/companyAuthSlice";
+import { updateCompanyInfo } from "@/store/company/slices/companyAuthSlice";
+import type { Company } from "@/types/auth";
 import {
   createCheckout,
   cancelSubscription,
@@ -47,6 +48,11 @@ export default function BillingSection() {
   const [error, setError] = useState<string | null>(null);
   const upgradeClickedRef = useRef(false);
 
+  const refreshCompany = useCallback(async (signal?: AbortSignal) => {
+    const { data } = await companyApi.get<{ company: Company }>("/auth/company/profile", { signal });
+    if (!signal?.aborted) dispatch(updateCompanyInfo(data.company));
+  }, [dispatch]);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     const sessionId = url.searchParams.get("session_id");
@@ -66,7 +72,7 @@ export default function BillingSection() {
         if (!data.active) {
           throw new Error("Stripe is still processing this checkout. Reload Settings to check again.");
         }
-        await dispatch(verifyCompanyToken()).unwrap();
+        await refreshCompany(controller.signal);
         if (controller.signal.aborted) return;
 
         url.searchParams.delete("billing");
@@ -82,7 +88,7 @@ export default function BillingSection() {
 
     void confirm();
     return () => controller.abort();
-  }, [dispatch]);
+  }, [refreshCompany]);
 
   // ── Handlers ───────────────────────────────────────────────────────
 
@@ -107,21 +113,21 @@ export default function BillingSection() {
     try {
       await dispatch(cancelSubscription()).unwrap();
       setShowCancelConfirm(false);
-      dispatch(verifyCompanyToken());
+      await refreshCompany();
     } catch (error: unknown) {
       setError(billingError(error, "Failed to cancel subscription. Please try again."));
     }
-  }, [dispatch]);
+  }, [dispatch, refreshCompany]);
 
   const handleResume = useCallback(async () => {
     setError(null);
     try {
       await dispatch(resumeSubscription()).unwrap();
-      dispatch(verifyCompanyToken());
+      await refreshCompany();
     } catch (error: unknown) {
       setError(billingError(error, "Failed to resume subscription. Please try again."));
     }
-  }, [dispatch]);
+  }, [dispatch, refreshCompany]);
 
   // ── Render ─────────────────────────────────────────────────────────
 
