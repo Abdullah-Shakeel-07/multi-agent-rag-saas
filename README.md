@@ -30,6 +30,7 @@ Set these values in `api/.env`. Keep credentials in your local backend environme
 | `PINECONE_API_KEY` | Your Pinecone API key |
 | `COHERE_API_KEY` | Your Cohere API key |
 | `GROQ_API_KEY` | Required for chat with the default model |
+| `DEEPGRAM_API_KEY` | Optional; enables microphone transcription in the chatbot and embed preview |
 
 The [backend example](api/.env.example) also lists optional Google sign-in and Lemon Squeezy settings. If you set `CORS_ALLOWED_ORIGINS`, include `http://localhost:3000` for the local admin.
 

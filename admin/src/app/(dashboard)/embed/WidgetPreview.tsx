@@ -13,6 +13,7 @@ import {
   Wand2,
   Phone,
   MessagesSquare,
+  Mic,
   X,
 } from "lucide-react";
 import type { EmbedSettings, ButtonIconType } from "@/types/settings";
@@ -67,10 +68,88 @@ export default function WidgetPreview({
   const sending = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState("");
+  const [voiceStatus, setVoiceStatus] = useState("");
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => () => {
+    if (recordingTimerRef.current) clearTimeout(recordingTimerRef.current);
+    const recorder = recorderRef.current;
+    if (recorder?.state === "recording") recorder.stop();
+    recorder?.stream.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  const toggleRecording = async () => {
+    if (recorderRef.current?.state === "recording") {
+      recorderRef.current.stop();
+      return;
+    }
+    if (!companySlug || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setVoiceStatus("Voice recording is not supported in this browser.");
+      return;
+    }
+    setVoiceStatus("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error("Voice recording is not supported in this browser.");
+      }
+      const chunks: Blob[] = [];
+      let recordingFailed = false;
+      const recorder = new MediaRecorder(stream, { mimeType });
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = () => {
+        recordingFailed = true;
+        setVoiceStatus("Recording failed. Please try again.");
+        if (recorder.state === "recording") recorder.stop();
+      };
+      recorder.onstop = async () => {
+        if (recordingTimerRef.current) clearTimeout(recordingTimerRef.current);
+        stream.getTracks().forEach((track) => track.stop());
+        recorderRef.current = null;
+        setIsRecording(false);
+        if (recordingFailed) return;
+        const audio = new Blob(chunks, { type: mimeType });
+        if (!audio.size || audio.size > 10 * 1024 * 1024) {
+          setVoiceStatus("Recording is empty or too large.");
+          return;
+        }
+        setIsTranscribing(true);
+        setVoiceStatus("Transcribing…");
+        try {
+          const response = await fetch(`${API_CONFIG.BASE_URL}/public/chatbot/${companySlug}/transcribe`, {
+            method: "POST", headers: { "Content-Type": mimeType }, body: audio,
+          });
+          if (!response.ok) throw new Error((await response.json()).detail || "Transcription failed");
+          const { transcript } = await response.json();
+          setInputValue((previous) => [previous.trim(), transcript].filter(Boolean).join(" "));
+          setVoiceStatus("");
+          inputRef.current?.focus();
+        } catch (error) {
+          setVoiceStatus(error instanceof Error ? error.message : "Transcription failed.");
+        } finally {
+          setIsTranscribing(false);
+        }
+      };
+      recorder.start();
+      setIsRecording(true);
+      setVoiceStatus("Recording… tap the microphone to stop.");
+      recordingTimerRef.current = setTimeout(() => {
+        if (recorder.state === "recording") recorder.stop();
+      }, 60000);
+    } catch (error) {
+      setVoiceStatus(error instanceof Error ? error.message : "Microphone access failed.");
+    }
+  };
 
   const {
     theme,
@@ -876,8 +955,16 @@ export default function WidgetPreview({
               alignItems: "center",
             }}
           />
+          <button type="button" onClick={toggleRecording} disabled={isTranscribing || !companySlug}
+            aria-label={isRecording ? "Stop voice recording" : "Start voice recording"}
+            aria-pressed={isRecording} title={isRecording ? "Stop recording" : "Record voice message"}
+            className="flex items-center justify-center flex-shrink-0 disabled:opacity-40"
+            style={{ width: 30, height: 30, color: isRecording ? "#ef4444" : colors.textMuted }}>
+            <Mic size={18} />
+          </button>
           {renderSendButton()}
         </div>
+        {voiceStatus && <div role="status" aria-live="polite" style={{ fontSize: 11, color: colors.textMuted, paddingTop: 4 }}>{voiceStatus}</div>}
       </div>
 
       {/* Powered by */}

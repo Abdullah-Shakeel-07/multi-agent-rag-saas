@@ -658,6 +658,20 @@
         height: ${sendBtnIconSize};
       }
 
+      .rag-mic-btn {
+        border: 0;
+        background: transparent;
+        color: ${colors.textMuted};
+        padding: 6px;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .rag-mic-btn[aria-pressed="true"] { color: #ef4444; }
+      .rag-mic-btn:disabled { opacity: .4; cursor: not-allowed; }
+      .rag-mic-btn svg { width: 18px; height: 18px; display: block; }
+      .rag-voice-status { font-size: 11px; color: ${colors.textMuted}; padding: 4px 2px 0; }
+      .rag-voice-status:empty { display: none; }
+
       .rag-powered {
         text-align: center;
         padding: 8px;
@@ -730,10 +744,14 @@
         <div class="rag-input-area">
           <div class="rag-input-wrapper">
             <textarea class="rag-input" placeholder="${placeholderText}" rows="1"></textarea>
+            <button type="button" class="rag-mic-btn" aria-label="Start voice recording" aria-pressed="false" title="Record voice message">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>
+            </button>
             <button class="rag-send-btn" disabled>
               ${sendIcon}
             </button>
           </div>
+          <div class="rag-voice-status" role="status" aria-live="polite"></div>
         </div>
         ${poweredByHtml}
       </div>
@@ -750,6 +768,86 @@
     const messagesContainer = container.querySelector('.rag-messages');
     const input = container.querySelector('.rag-input');
     const sendBtn = container.querySelector('.rag-send-btn');
+    const micBtn = container.querySelector('.rag-mic-btn');
+    const voiceStatus = container.querySelector('.rag-voice-status');
+    let recorder = null;
+    let recordingTimer = null;
+    let recordingStream = null;
+
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) micBtn.hidden = true;
+
+    async function toggleRecording() {
+      if (recorder?.state === 'recording') {
+        recorder.stop();
+        return;
+      }
+      micBtn.disabled = true;
+      voiceStatus.textContent = '';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = ['audio/webm', 'audio/ogg', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
+        if (!mimeType) {
+          stream.getTracks().forEach(track => track.stop());
+          throw new Error('Voice recording is not supported in this browser.');
+        }
+        recordingStream = stream;
+        const chunks = [];
+        let recordingFailed = false;
+        recorder = new MediaRecorder(stream, { mimeType });
+        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        recorder.onerror = () => {
+          recordingFailed = true;
+          voiceStatus.textContent = 'Recording failed. Please try again.';
+          if (recorder.state === 'recording') recorder.stop();
+        };
+        recorder.onstop = async () => {
+          clearTimeout(recordingTimer);
+          stream.getTracks().forEach(track => track.stop());
+          recordingStream = null;
+          micBtn.setAttribute('aria-pressed', 'false');
+          micBtn.setAttribute('aria-label', 'Start voice recording');
+          micBtn.disabled = true;
+          if (recordingFailed) {
+            micBtn.disabled = false;
+            return;
+          }
+          const audio = new Blob(chunks, { type: mimeType });
+          if (!audio.size || audio.size > 10 * 1024 * 1024) {
+            voiceStatus.textContent = 'Recording is empty or too large.';
+            micBtn.disabled = false;
+            return;
+          }
+          voiceStatus.textContent = 'Transcribing…';
+          try {
+            const response = await fetch(`${apiUrl}/public/chatbot/${companySlug}/transcribe`, {
+              method: 'POST', headers: { 'Content-Type': mimeType }, body: audio
+            });
+            if (!response.ok) throw new Error((await response.json()).detail || 'Transcription failed');
+            const { transcript } = await response.json();
+            input.value = [input.value.trim(), transcript].filter(Boolean).join(' ');
+            autoResize();
+            updateSendButton();
+            input.focus();
+            voiceStatus.textContent = '';
+          } catch (error) {
+            voiceStatus.textContent = error.message || 'Transcription failed. Please try again.';
+          } finally {
+            micBtn.disabled = false;
+          }
+        };
+        recorder.start();
+        micBtn.setAttribute('aria-pressed', 'true');
+        micBtn.setAttribute('aria-label', 'Stop voice recording');
+        micBtn.disabled = false;
+        voiceStatus.textContent = 'Recording… tap the microphone to stop.';
+        recordingTimer = setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 60000);
+      } catch (error) {
+        recordingStream?.getTracks().forEach(track => track.stop());
+        recordingStream = null;
+        voiceStatus.textContent = error.message || 'Microphone access failed.';
+        micBtn.disabled = false;
+      }
+    }
     const headerTitle = container.querySelector('.rag-title');
 
     async function fetchBookingStatus() {
@@ -1066,6 +1164,7 @@
     expandBtn.addEventListener('click', () => setExpanded(!modal.classList.contains('expanded')));
     bookingStart.addEventListener('click', () => sendMessage('Book an appointment', 'start'));
     sendBtn.addEventListener('click', sendMessage);
+    micBtn.addEventListener('click', toggleRecording);
     input.addEventListener('input', () => { updateSendButton(); autoResize(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
     document.addEventListener('keydown', (e) => {

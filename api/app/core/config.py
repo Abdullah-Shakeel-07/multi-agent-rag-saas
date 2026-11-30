@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     groq_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
     anthropic_api_key: Optional[str] = None
+    deepgram_api_key: Optional[str] = None
 
     # --- JWT ---
     jwt_algorithm: str = "HS256"
