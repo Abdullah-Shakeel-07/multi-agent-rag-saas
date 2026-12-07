@@ -22,6 +22,14 @@ const initialState: KnowledgeBaseState = {
   error: null,
 };
 
+// Uploading a file with an existing name updates that document
+const addOrReplaceDocument = (state: KnowledgeBaseState, document: Document) => {
+  state.documents = [
+    document,
+    ...state.documents.filter((doc) => doc.doc_id !== document.doc_id),
+  ];
+};
+
 // List Documents
 export const listDocuments = createAsyncThunk(
   "knowledgeBase/listDocuments",
@@ -157,7 +165,7 @@ const knowledgeBaseSlice = createSlice({
       })
       .addCase(uploadText.fulfilled, (state, action) => {
         state.loading = false;
-        state.documents.unshift(action.payload.document);
+        addOrReplaceDocument(state, action.payload.document);
       })
       .addCase(uploadText.rejected, (state, action) => {
         state.loading = false;
@@ -172,7 +180,7 @@ const knowledgeBaseSlice = createSlice({
       })
       .addCase(uploadFile.fulfilled, (state, action) => {
         state.loading = false;
-        state.documents.unshift(action.payload.document);
+        addOrReplaceDocument(state, action.payload.document);
       })
       .addCase(uploadFile.rejected, (state, action) => {
         state.loading = false;

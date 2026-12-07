@@ -42,21 +42,28 @@ def _update_kb_file_count(kb_id: str) -> None:
     db.table("knowledge_bases").update({"file_count": file_count}).eq("kb_id", kb_id).execute()
 
 
+def get_document_id(kb_id: str, filename: str) -> Optional[str]:
+    res = db.table("documents").select("doc_id").eq("kb_id", kb_id).eq("filename", filename).execute()
+    return res.data[0]["doc_id"] if res.data else None
+
+
 def save_document(
     kb_id: str, filename: str, content: str,
     content_type: str = "text/plain", file_url: Optional[str] = None,
+    doc_id: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Insert a document, or update the one with the same filename and keep its doc_id."""
     file_size = len(content.encode("utf-8"))
     doc_data: Dict[str, Any] = {
-        "doc_id": generate_id(), "kb_id": kb_id, "filename": filename,
+        "doc_id": doc_id or generate_id(), "kb_id": kb_id, "filename": filename,
         "content": content, "content_type": content_type,
         "file_size": file_size, "embeddings_status": "pending",
     }
 
-    existing = db.table("documents").select("doc_id").eq("kb_id", kb_id).eq("filename", filename).execute()
-    if existing.data:
+    existing_id = get_document_id(kb_id, filename)
+    if existing_id:
         doc_data.pop("doc_id")
-        res = db.table("documents").update(doc_data).eq("doc_id", existing.data[0]["doc_id"]).execute()
+        res = db.table("documents").update(doc_data).eq("doc_id", existing_id).execute()
     else:
         res = db.table("documents").insert(doc_data).execute()
         _update_kb_file_count(kb_id)
@@ -65,10 +72,6 @@ def save_document(
     if file_url:
         result["file_url"] = file_url
     return result
-
-
-def update_document_doc_id(old_doc_id: str, new_doc_id: str) -> None:
-    db.table("documents").update({"doc_id": new_doc_id}).eq("doc_id", old_doc_id).execute()
 
 
 def update_document_embeddings_status(doc_id: str, status: str) -> None:

@@ -39,7 +39,7 @@ async def upload_text_content(
 ):
     from app.services.rag import process_company_document
     from app.features.documents.repository import save_document, get_or_create_knowledge_base
-    from app.core.exceptions import ValidationError
+    from app.core.exceptions import InternalError, ValidationError
 
     if len(data.content.encode("utf-8")) > 10 * 1024 * 1024:
         raise ValidationError("Content size too large. Maximum 10MB allowed.")
@@ -48,10 +48,12 @@ async def upload_text_content(
     document = save_document(
         kb_id=kb["kb_id"], filename=data.filename, content=data.content, content_type="text/plain"
     )
-    await process_company_document(
+    success = await process_company_document(
         company_id=user.company_id, document_content=data.content, doc_id=document["doc_id"],
         upload_source="text",
     )
+    if not success:
+        raise InternalError("Failed to process text content")
     return {
         "message": "Text content uploaded and processed successfully",
         "document": document,

@@ -22,7 +22,7 @@ from app.features.documents.repository import (
     save_document,
     get_company_documents_paginated,
     delete_document as db_delete_document,
-    update_document_doc_id,
+    get_document_id,
     get_or_create_knowledge_base,
 )
 from app.core.database import generate_id
@@ -35,13 +35,26 @@ async def upload_document(
 ) -> Dict[str, Any]:
     """Upload a binary file, extract text, embed into vector store."""
     if not validate_file_type(filename, content_type):
-        raise ValidationError("Unsupported file type. Only PDF, TXT, and DOCX files are supported.")
+        raise ValidationError("Unsupported file type. Only PDF, TXT, DOC, and DOCX files are supported.")
 
     if len(file_content) > 10 * 1024 * 1024:
         raise ValidationError("File size too large. Maximum 10MB allowed.")
 
+    # Read the text first, so an unreadable file never replaces a working one.
+    try:
+        text_content = await extract_text_from_file(
+            file_content=file_content, filename=filename, content_type=content_type
+        )
+    except ValidationError:
+        raise
+    except Exception as e:
+        raise InternalError(f"Failed to extract text from file: {e}")
+    if not text_content.strip():
+        raise ValidationError("No readable text was found in this file.")
+
+    # A file with the same name replaces the existing document.
     kb = get_or_create_knowledge_base(company_id)
-    doc_id = generate_id()
+    doc_id = get_document_id(kb["kb_id"], filename) or generate_id()
 
     try:
         file_url = await upload_file_to_supabase(
@@ -50,23 +63,14 @@ async def upload_document(
     except Exception as e:
         raise InternalError(f"Failed to upload file to storage: {e}")
 
-    try:
-        text_content = await extract_text_from_file(
-            file_content=file_content, filename=filename, content_type=content_type
-        )
-    except Exception as e:
-        raise InternalError(f"Failed to extract text from file: {e}")
-
     document = save_document(
         kb_id=kb["kb_id"],
         filename=filename,
         content=text_content,
         content_type=content_type,
         file_url=file_url,
+        doc_id=doc_id,
     )
-
-    update_document_doc_id(document["doc_id"], doc_id)
-    document["doc_id"] = doc_id
 
     success = await process_company_document(
         company_id=company_id, document_content=text_content, doc_id=doc_id,

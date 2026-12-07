@@ -6,7 +6,7 @@ Includes TTL-based cache eviction.
 
 import time
 import logging
-from typing import List, Dict, Tuple, Any
+from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_pinecone import PineconeVectorStore
 
@@ -98,14 +98,20 @@ def delete_company_knowledge_base(company_id: str) -> bool:
         return False
 
 
-def delete_document_vectors(company_id: str, document_id: str) -> bool:
+def delete_document_vectors(
+    company_id: str, document_id: str, keep_upload_id: Optional[str] = None
+) -> bool:
+    """Delete a document's vectors, except those from keep_upload_id when given."""
     try:
+        vector_filter: Dict[str, Any] = {"document_id": {"$eq": document_id}}
+        if keep_upload_id:
+            vector_filter["upload_id"] = {"$ne": keep_upload_id}
         index_name = get_shared_index_name()
         index = get_pinecone_client().Index(index_name)
-        index.delete(filter={"document_id": {"$eq": document_id}}, namespace=company_id)
+        index.delete(filter=vector_filter, namespace=company_id)
         return True
     except Exception:
-        logger.error("Failed to delete vectors for doc %s: %s", document_id, exc_info=True)
+        logger.error("Failed to delete vectors for doc %s", document_id, exc_info=True)
         return False
 
 

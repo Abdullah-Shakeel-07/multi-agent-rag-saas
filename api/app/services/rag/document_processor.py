@@ -5,9 +5,10 @@ Document processing for RAG system.
 import logging
 from typing import Optional
 
+from app.core.database import generate_id
 from app.features.documents.repository import update_document_embeddings_status
 from app.services.document_processing.text_splitter import split_text_for_txt
-from .vector_store import get_company_vector_store
+from .vector_store import delete_document_vectors, get_company_vector_store
 from .chain import clear_company_cache
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ async def process_company_document(
         doc_chunks = split_text_for_txt(document_content)
         vector_store = get_company_vector_store(company_id)
 
+        upload_id = generate_id()
         metadatas = [
             {
                 "source": f"document_{doc_id}" if doc_id else "uploaded_document",
@@ -35,11 +37,15 @@ async def process_company_document(
                 "company_id": company_id,
                 "document_id": doc_id or "unknown",
                 "upload_source": upload_source,
+                "upload_id": upload_id,
             }
             for i in range(len(doc_chunks))
         ]
 
         vector_store.add_texts(texts=doc_chunks, metadatas=metadatas)
+        # Remove text from earlier uploads of this document only once the new text is stored.
+        if doc_id and not delete_document_vectors(company_id, doc_id, keep_upload_id=upload_id):
+            raise RuntimeError("Could not remove the previous version of the document")
         clear_company_cache(company_id)
 
         if doc_id:
