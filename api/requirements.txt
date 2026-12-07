@@ -32,6 +32,7 @@ pinecone==6.0.2
 # Document processing
 pypdf==5.4.0
 docx2txt==0.8
+olefile==0.47
 
 # Templating
 jinja2==3.1.4

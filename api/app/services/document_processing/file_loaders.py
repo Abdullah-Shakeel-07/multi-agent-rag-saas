@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader, TextLoader, Docx2txtLoader
 
+from .legacy_doc import extract_text_from_doc
+
 
 async def extract_text_from_file(
     file_content: bytes, filename: str, content_type: str
@@ -24,6 +26,11 @@ async def extract_text_from_file(
     """
     # Get file extension
     extension = Path(filename).suffix.lower()
+
+    if extension == ".doc" or (not extension and content_type == "application/msword"):
+        if not file_content.startswith(b"PK"):
+            return extract_text_from_doc(file_content)
+        extension = ".docx"  # a DOCX file that was renamed to .doc
 
     # Create a temporary file to store the uploaded content
     with tempfile.NamedTemporaryFile(delete=False, suffix=extension) as temp_file:
@@ -74,10 +81,11 @@ def validate_file_type(filename: str, content_type: str) -> bool:
         True if file type is supported
     """
     extension = Path(filename).suffix.lower()
-    supported_extensions = [".pdf", ".txt", ".docx"]
+    supported_extensions = [".pdf", ".txt", ".doc", ".docx"]
     supported_content_types = [
         "application/pdf",
         "text/plain",
+        "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ]
 
