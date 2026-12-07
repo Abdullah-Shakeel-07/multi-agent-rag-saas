@@ -55,6 +55,15 @@ function formatDate(value: string, timezone: string) {
   }).format(new Date(value));
 }
 
+function deviceTimezone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function timezoneOptions(current: string) {
+  // Browsers can leave UTC and some aliases out of their list.
+  return Array.from(new Set([current, deviceTimezone(), "UTC", ...Intl.supportedValuesOf("timeZone")])).sort();
+}
+
 export default function AppointmentsPage() {
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [savedSchedule, setSavedSchedule] = useState<Schedule | null>(null);
@@ -82,8 +91,10 @@ export default function AppointmentsPage() {
     companyApi.get<Schedule>("/appointments/settings", { signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
-        setSchedule(data);
-        setSavedSchedule(data);
+        // A schedule with no days has not been set up yet, so start in the owner's time zone.
+        const loaded = Object.keys(data.weekly).length ? data : { ...data, timezone: deviceTimezone() };
+        setSchedule(loaded);
+        setSavedSchedule(loaded);
         setSettingsError("");
       })
       .catch((error) => {
@@ -222,6 +233,24 @@ export default function AppointmentsPage() {
                     <input className={input} type="number" min={5} max={240} step={5} required value={schedule.slot_minutes || ""}
                       onChange={(event) => setSchedule({ ...schedule, slot_minutes: Number(event.target.value) })} />
                   </label>
+                  <label className="mt-4 grid max-w-xs gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    Time zone
+                    <select className={`${input} dark:[color-scheme:dark]`} value={schedule.timezone}
+                      onChange={(event) => setSchedule({ ...schedule, timezone: event.target.value })}>
+                      {timezoneOptions(schedule.timezone).map((zone) => (
+                        <option key={zone} value={zone}>{zone.replace(/_/g, " ")}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {schedule.timezone !== deviceTimezone() && (
+                    <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                      Your device uses {deviceTimezone().replace(/_/g, " ")}.{" "}
+                      <button type="button" className="font-semibold underline"
+                        onClick={() => setSchedule({ ...schedule, timezone: deviceTimezone() })}>
+                        Use this time zone
+                      </button>
+                    </p>
+                  )}
                 </div>
 
                 <div className="border-t border-slate-100 pt-5 dark:border-white/[0.06]">
@@ -289,6 +318,9 @@ export default function AppointmentsPage() {
                 <List className="h-3.5 w-3.5" /> Table
               </button>
             </div>
+            {savedSchedule && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">Times in {timezone.replace(/_/g, " ")}</p>
+            )}
           </div>
           {bookingsError && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300 sm:px-5">
