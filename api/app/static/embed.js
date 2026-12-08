@@ -1182,6 +1182,12 @@
         messages.push({ role: 'user', content: message });
         messages.push({ role: 'assistant', content: fullResponse });
 
+        // A question asked during a booking leaves the booking open
+        if (oldControls && bookingState) {
+          messagesContainer.appendChild(oldControls);
+          scrollToBottom();
+        }
+
       } catch (e) {
         hideTyping();
         addBotMessage('Sorry, something went wrong. Please try again.');

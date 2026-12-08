@@ -27,6 +27,18 @@ BOOKING_INTENT = re.compile(
     r"|^(?:book|appointments?|booking|book now)[.!? ]*$",
     re.IGNORECASE,
 )
+QUESTION = re.compile(
+    r"^(?:(?:who|what|when|where|why|how|which|do|does|is|are|can|could|will|would)\b(?:\W+\w+){3}|tell me\b|i have (?:a|another) question\b)",
+    re.I,
+)
+# Questions the booking flow answers itself, such as "any other times?" or "can you confirm it?".
+BOOKING_QUESTION = re.compile(
+    r"\b(?:what|which|any|other|more|another|different)\s+(?:other\s+|free\s+)?(?:times?|days?|dates?|slots?)\b(?!.*\b(?:open|close|opening|closing)\b)"
+    r"|\b(?:earlier|later)\W*$"
+    r"|\b(?:can|could|would|will)\s+(?:you|i|we)\s+(?:please\s+)?(?:book|reserve|schedule|reschedule|confirm|cancel|change)\b"
+    r"|\bis\s+(?:it|my \w+|the \w+)\s+(?:booked|confirmed|cancelled|canceled)\b",
+    re.I,
+)
 CLOCK = re.compile(r"(?<![\d:-])(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*[ap]\.?m\.?(?!\w)|\b(?:[01]?\d|2[0-3]):[0-5]\d\b", re.I)
 DATE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}\b|\b(?:today|tomorrow|yesterday|(?:(?:next|last)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b"
@@ -216,9 +228,20 @@ def _slots(schedule: AppointmentSettings, state: dict, day: date, now: datetime,
                  [*choices, CHANGE_DATE])
 
 
+def _is_general_question(message: str, step: str) -> bool:
+    """True for a question about the business, which the AI should answer while the booking waits."""
+    if not ("?" in message or QUESTION.search(message)):
+        return False
+    if parse_clock(message) or BOOKING_INTENT.search(message) or BOOKING_QUESTION.search(message):
+        return False
+    if step in CONTACT_PROMPTS:
+        return step == "full_name" or _valid_contact(step, message) is None
+    return not _date_match(message)
+
+
 def _valid_contact(field: str, message: str) -> str | None:
     if field == "full_name":
-        return message if len(message) <= 120 and len(message.split()) >= 2 and not any(char.isdigit() for char in message) else None
+        return message if len(message) <= 120 and len(message.split()) >= 2 and not any(char.isdigit() or char == "?" for char in message) else None
     if field == "email":
         try:
             return EMAIL.validate_python(message) if len(message) <= 254 else None
@@ -302,6 +325,9 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
                 return BookingReply(message="Online booking is currently disabled.")
             return _slots(schedule, state, date.fromisoformat(state["day"]), now, "That slot is no longer available. ")
         return _success(booking, state)
+
+    if state and not turn.action and _is_general_question(message, state["step"]):
+        return None
 
     if not schedule.enabled:
         return BookingReply(message="Online booking is currently disabled. Please contact the business to arrange an appointment.")

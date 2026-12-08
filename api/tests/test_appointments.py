@@ -9,8 +9,9 @@ from pydantic import ValidationError
 
 from app.features.appointments import repository, service
 from app.features.auth.dependencies import UserContext, get_current_company
-from app.features.appointments.schemas import AppointmentSettings
+from app.features.appointments.schemas import AppointmentSettings, BookingTurn
 from app.features.public import router as public_router
+from app.services.rag import providers
 
 
 def test_schedule_rejects_overlapping_hours():
@@ -171,3 +172,32 @@ def test_date_picker_only_lists_local_days_with_a_remaining_slot(monkeypatch):
     # Monday's slot has passed and Tuesday's is booked. Next Monday evening is Tuesday in Tokyo.
     assert reply.available_dates[:2] == [date(2026, 12, 8), date(2026, 12, 9)]
     assert all(day.weekday() in {1, 2} for day in reply.available_dates)
+
+
+def test_general_questions_during_a_booking_go_to_the_ai(booking_api):
+    def turn(message, reply=None, action=None):
+        return service.run_turn("demo", BookingTurn(message=message, state=reply and reply.state, action=action))
+
+    dates = turn("Book an appointment", action="start")
+    slots = turn("tomorrow", dates)
+    name = turn("09:30", slots)
+    email = turn("Jane Example", name)
+    # None hands the message to the AI; the visitor's booking state is left as it was.
+    for reply in (dates, slots, name, email):
+        assert turn("I have a question regarding the clinic. Who founded the clinic and when?", reply) is None
+        assert turn("How much does a root canal cost", reply) is None
+        assert turn("Is there parking available?", reply) is None
+    assert turn("Are you open on Saturday?", name) is None
+
+    for message in ("What about tomorrow?", "Do you have 09:30?", "Any other times?", "Can you confirm it?", "the first one"):
+        assert turn(message, slots) is not None
+    assert turn("Will Smith", name).input_kind == "email"
+    assert "check that entry" in turn("Any other times?", name).message
+
+
+def test_openai_model_without_a_key_uses_the_default_model(monkeypatch):
+    monkeypatch.setattr(providers.settings, "openai_api_key", None)
+    assert providers.usable_model("GPT-4o") == "Llama-large"
+    assert providers.usable_model("Llama-instant") == "Llama-instant"
+    monkeypatch.setattr(providers.settings, "openai_api_key", "sk-test")
+    assert providers.usable_model("GPT-4o") == "GPT-4o"
