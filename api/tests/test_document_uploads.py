@@ -2,13 +2,15 @@
 
 import asyncio
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.core.exceptions import ValidationError
-from app.features.documents import service
+from app.features.documents import repository, router, service
+from app.features.documents.schemas import DocumentUploadRequest
 from app.services.document_processing import extract_text_from_file, validate_file_type
+from app.services import rag
 from app.services.rag import document_processor
 
 LEGACY_DOC = (Path(__file__).parent / "fixtures" / "legacy.doc").read_bytes()
@@ -54,3 +56,24 @@ def test_previous_version_is_kept_when_storing_new_text_fails(monkeypatch):
 
     assert not asyncio.run(document_processor.process_company_document("company", "new text", "doc"))
     delete.assert_not_called()
+
+
+def test_file_upload_returns_completed_status(monkeypatch):
+    monkeypatch.setattr(service, "get_or_create_knowledge_base", lambda _: {"kb_id": "kb"})
+    monkeypatch.setattr(service, "get_document_id", lambda *_: "doc")
+    monkeypatch.setattr(service, "upload_file_to_supabase", AsyncMock(return_value="url"))
+    monkeypatch.setattr(service, "save_document", lambda **_: {"doc_id": "doc", "embeddings_status": "pending"})
+    monkeypatch.setattr(service, "process_company_document", AsyncMock(return_value=True))
+
+    result = asyncio.run(service.upload_document("company", b"some text", "a.txt", "text/plain"))
+    assert result["document"]["embeddings_status"] == "completed"
+
+
+def test_text_upload_returns_completed_status(monkeypatch):
+    monkeypatch.setattr(repository, "get_or_create_knowledge_base", lambda _: {"kb_id": "kb"})
+    monkeypatch.setattr(repository, "save_document", lambda **_: {"doc_id": "doc", "embeddings_status": "pending"})
+    monkeypatch.setattr(rag, "process_company_document", AsyncMock(return_value=True))
+
+    data = DocumentUploadRequest(content="some text", filename="a.txt")
+    result = asyncio.run(router.upload_text_content(data, MagicMock(company_id="company")))
+    assert result["document"]["embeddings_status"] == "completed"

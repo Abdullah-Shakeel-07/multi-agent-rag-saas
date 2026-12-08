@@ -56,7 +56,8 @@ async def upload_text_content(
         raise InternalError("Failed to process text content")
     return {
         "message": "Text content uploaded and processed successfully",
-        "document": document,
+        # The row was read before processing, when it was still pending.
+        "document": {**document, "embeddings_status": "completed"},
         "knowledge_base": kb,
     }
 

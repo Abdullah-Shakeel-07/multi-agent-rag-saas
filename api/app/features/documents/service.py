@@ -81,7 +81,8 @@ async def upload_document(
 
     return {
         "message": "Document uploaded and processed successfully",
-        "document": {**document, "file_url": file_url},
+        # The row was read before processing, when it was still pending.
+        "document": {**document, "file_url": file_url, "embeddings_status": "completed"},
         "knowledge_base": kb,
     }
 
