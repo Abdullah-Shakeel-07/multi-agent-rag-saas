@@ -896,7 +896,8 @@
         micBtn.setAttribute('aria-pressed', 'true');
         micBtn.setAttribute('aria-label', 'Stop voice recording');
         micBtn.disabled = false;
-        voiceStatus.textContent = 'Recording… tap the microphone to stop.';
+        micBtn.focus(); // Enter on the focused button stops the recording
+        voiceStatus.textContent = 'Recording… press Enter or tap the microphone to stop.';
         recordingTimer = setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 60000);
         try { startWaveform(stream); } catch { /* Recording works without the waveform. */ }
       } catch (error) {
@@ -1229,6 +1230,12 @@
     bookingStart.addEventListener('click', () => sendMessage('Book an appointment', 'start'));
     sendBtn.addEventListener('click', sendMessage);
     micBtn.addEventListener('click', toggleRecording);
+    // Enter also stops the recording when nothing on the page has focus
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.target !== document.body || recorder?.state !== 'recording') return;
+      event.preventDefault();
+      recorder.stop();
+    });
     input.addEventListener('input', () => { updateSendButton(); autoResize(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
     document.addEventListener('keydown', (e) => {

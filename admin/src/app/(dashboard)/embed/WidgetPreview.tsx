@@ -73,6 +73,7 @@ export default function WidgetPreview({
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const micRef = useRef<HTMLButtonElement>(null);
   const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -85,6 +86,19 @@ export default function WidgetPreview({
     if (recorder?.state === "recording") recorder.stop();
     recorder?.stream.getTracks().forEach((track) => track.stop());
   }, []);
+
+  // Enter stops the recording: the focused microphone button handles it, or the page if nothing has focus.
+  useEffect(() => {
+    if (!isRecording) return;
+    micRef.current?.focus();
+    const stopOnEnter = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.target !== document.body) return;
+      event.preventDefault();
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    };
+    document.addEventListener("keydown", stopOnEnter);
+    return () => document.removeEventListener("keydown", stopOnEnter);
+  }, [isRecording]);
 
   const toggleRecording = async () => {
     if (recorderRef.current?.state === "recording") {
@@ -143,7 +157,7 @@ export default function WidgetPreview({
       };
       recorder.start();
       setIsRecording(true);
-      setVoiceStatus("Recording… tap the microphone to stop.");
+      setVoiceStatus("Recording… press Enter or tap the microphone to stop.");
       recordingTimerRef.current = setTimeout(() => {
         if (recorder.state === "recording") recorder.stop();
       }, 60000);
@@ -957,7 +971,7 @@ export default function WidgetPreview({
               alignItems: "center",
             }}
           />
-          <button type="button" onClick={toggleRecording} disabled={isTranscribing || !companySlug}
+          <button ref={micRef} type="button" onClick={toggleRecording} disabled={isTranscribing || !companySlug}
             aria-label={isRecording ? "Stop voice recording" : "Start voice recording"}
             aria-pressed={isRecording} title={isRecording ? "Stop recording" : "Record voice message"}
             className="flex items-center justify-center flex-shrink-0 disabled:opacity-40"
