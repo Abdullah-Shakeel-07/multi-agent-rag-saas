@@ -115,6 +115,7 @@ async def batch_update_settings(
 ) -> Dict[str, Any]:
     return service.batch_update_settings(
         company_id=current_company.company_id,
+        name=data.name,
         slug=data.slug,
         chatbot_title=data.chatbot_title,
         chatbot_description=data.chatbot_description,

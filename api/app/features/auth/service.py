@@ -247,6 +247,11 @@ def batch_update_settings(company_id: str, **kwargs) -> Dict[str, Any]:
     if all(v is None for v in kwargs.values()):
         raise ValidationError("At least one field must be provided")
 
+    if kwargs.get("name") is not None:
+        kwargs["name"] = kwargs["name"].strip()
+        if not 2 <= len(kwargs["name"]) <= 100:
+            raise ValidationError("Company name must be between 2 and 100 characters long")
+
     if slug is not None:
         if not re.match(r'^[a-z0-9\-]+$', slug):
             raise ValidationError("Slug must contain only lowercase letters, numbers, and hyphens")
@@ -284,8 +289,8 @@ def batch_update_settings(company_id: str, **kwargs) -> Dict[str, Any]:
     if not updated_company:
         raise InternalError("Failed to update settings")
 
-    # Invalidate RAG chain cache if model or system prompt changed
-    if default_model is not None or kwargs.get("system_prompt") is not None or tone is not None:
+    # Invalidate RAG chain cache if anything used in the prompt changed
+    if kwargs.get("name") is not None or default_model is not None or kwargs.get("system_prompt") is not None or tone is not None:
         try:
             from app.services.rag import clear_company_rag_chain_cache
             clear_company_rag_chain_cache(company_id)

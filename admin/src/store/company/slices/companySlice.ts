@@ -4,6 +4,7 @@ import type { Company } from "@/types/auth";
 import { companyApi as api } from "@/utils/company/api";
 
 interface BatchUpdateSettingsRequest {
+  name?: string;
   slug?: string;
   chatbot_title?: string;
   chatbot_description?: string;

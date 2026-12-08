@@ -154,6 +154,7 @@ def update_chatbot_info(company_id: str, chatbot_title: str, chatbot_description
 
 def batch_update_settings(
     company_id: str,
+    name: Optional[str] = None,
     slug: Optional[str] = None,
     chatbot_title: Optional[str] = None,
     chatbot_description: Optional[str] = None,
@@ -177,6 +178,8 @@ def batch_update_settings(
             raise ValueError("This slug is already taken by another company")
         update_data["slug"] = slug
 
+    if name is not None:
+        update_data["name"] = name
     if chatbot_title is not None:
         update_data["chatbot_title"] = chatbot_title
     if chatbot_description is not None:

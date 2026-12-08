@@ -40,6 +40,9 @@ export default function SettingsPage() {
 
       const updateData: any = {};
 
+      if (changes.changedFields.has("name")) {
+        updateData.name = formData.name.trim();
+      }
       if (changes.changedFields.has("slug")) {
         updateData.slug = formData.slug.trim().toLowerCase();
       }
@@ -226,6 +229,23 @@ export default function SettingsPage() {
               <span className="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-400">
                 Chatbot
               </span>
+            </div>
+
+            {/* Company name */}
+            <div className="mb-4">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2 block">
+                Company Name
+              </label>
+              <input
+                type="text"
+                value={formData.name}
+                onChange={(e) => updateField("name", e.target.value)}
+                placeholder="BrightSmile Dental"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/[0.10] bg-neutral-50 dark:bg-transparent text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:focus:ring-teal-500/40 focus:border-teal-400 dark:focus:border-teal-500/50 focus:bg-white dark:focus:bg-white/[0.04] transition-all"
+              />
+              <p className="text-xs text-slate-400 dark:text-slate-400 mt-1.5">
+                The name your chatbot uses when it talks about your business
+              </p>
             </div>
 
             {/* Title */}

@@ -41,6 +41,7 @@ class ChatbotInfoRequest(BaseModel):
 
 
 class BatchUpdateSettingsRequest(BaseModel):
+    name: Optional[str] = None
     slug: Optional[str] = Field(None, min_length=3, max_length=50, pattern=r"^[a-z0-9\-]+$")
     chatbot_title: Optional[str] = Field(None, max_length=200)
     chatbot_description: Optional[str] = Field(None, max_length=2000)
