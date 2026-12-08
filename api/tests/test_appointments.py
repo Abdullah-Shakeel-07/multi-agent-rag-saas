@@ -56,6 +56,7 @@ def booking_api(client, monkeypatch):
     })
     bookings = {}
     monkeypatch.setattr(repository, "get_settings", lambda _: schedule)
+    monkeypatch.setattr(service, "accepts_mail", lambda email: not email.endswith("@asdf.asdf"))
     monkeypatch.setattr(repository, "busy_ranges", lambda *_: [])
     monkeypatch.setattr(repository, "get_booking", lambda company, key: bookings.get((company, key)))
 
@@ -238,6 +239,15 @@ def test_unrelated_messages_do_not_repeat_the_times(booking_api):
         assert turn(message, slots).choices, message
     confirm = turn("+33 612345678", turn("jane@example.com", turn("Jane Example", turn("09:30", slots))))
     assert turn("Great go ahead with my visit", confirm).choices
+
+
+def test_booking_asks_again_for_an_email_that_cannot_receive_mail(booking_api):
+    send, _ = booking_api
+    slots = send("Book an appointment tomorrow at 09:30").json()
+    email = send("Jane Example", slots["state"]).json()
+    for address in ("jane", "jane@gmail", "jane@asdf.asdf"):
+        again = send(address, email["state"]).json()
+        assert again["input_kind"] == "email" and "isn’t valid" in again["message"]
 
 
 def test_openai_model_without_a_key_uses_the_default_model(monkeypatch):

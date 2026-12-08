@@ -14,6 +14,7 @@ from google.auth.transport import requests as google_requests
 _log = logging.getLogger("ragsaas.auth")
 
 
+from app.core.email import accepts_mail
 from app.core.security import (
     create_company_tokens,
     refresh_access_token as jwt_refresh_access_token,
@@ -51,6 +52,8 @@ VALID_TONES = ["professional", "friendly", "casual", "formal", "witty"]
 
 
 def register_company(name: str, email: str, password: str) -> Dict[str, Any]:
+    if not accepts_mail(email):
+        raise ValidationError("Please enter a valid email address. This one can't receive email.")
     hashed_password = get_password_hash(password)
     company = create_company(name=name, email=email, password=hashed_password)
     tokens = create_company_tokens(company_id=company["company_id"], email=company["email"])

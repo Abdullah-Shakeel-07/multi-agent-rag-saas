@@ -14,6 +14,7 @@ from postgrest.exceptions import APIError
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.core.config import settings
+from app.core.email import accepts_mail
 
 from . import repository
 from .schemas import AppointmentSettings, BookingChoice, BookingReply, BookingTurn
@@ -286,9 +287,10 @@ def _valid_contact(field: str, message: str) -> str | None:
         return message if len(message) <= 120 and len(message.split()) >= 2 and not any(char.isdigit() or char == "?" for char in message) else None
     if field == "email":
         try:
-            return EMAIL.validate_python(message) if len(message) <= 254 else None
+            email = EMAIL.validate_python(message) if len(message) <= 254 else None
         except ValidationError:
             return None
+        return email if email and accepts_mail(email) else None
     digits = re.sub(r"\D", "", message)
     return message if len(message) <= 32 and 7 <= len(digits) <= 15 and re.fullmatch(r"\+?[\d ().-]+", message) else None
 
@@ -396,7 +398,8 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
     if step in CONTACT_PROMPTS:
         value = _valid_contact(step, message)
         if value is None:
-            return reply(state, "Please check that entry. " + CONTACT_PROMPTS[step], input_kind=step)
+            problem = "That email address isn’t valid. " if step == "email" else "Please check that entry. "
+            return reply(state, problem + CONTACT_PROMPTS[step], input_kind=step)
         state["contact"][step] = value
         remaining = next((field for field in CONTACT_PROMPTS if field not in state["contact"]), None)
         if remaining:
