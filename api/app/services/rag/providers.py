@@ -32,9 +32,13 @@ GROQ_MODEL_MAP: Dict[str, str] = {
 
 GROQ_MODELS = set(GROQ_MODEL_MAP.keys())
 
+# Fine-tuned Qwen3-4B (LoRA) served from the project's laptop through local-model/server.py.
+LOCAL_MODEL_ID = "Qwen3-4B-FT"
+LOCAL_MODELS = {LOCAL_MODEL_ID}
+
 ALL_MODELS: List[str] = [
     "Llama-instant", "Llama-large", "GPT-OSS-120B", "GPT-OSS-20B",
-    "GPT-4o-mini", "GPT-4o", "GPT-4.1", "GPT-4.1-mini",
+    "GPT-4o-mini", "GPT-4o", "GPT-4.1", "GPT-4.1-mini", LOCAL_MODEL_ID,
 ]
 
 
@@ -62,7 +66,12 @@ def get_openai_api_key() -> str:
 def usable_model(llm_model: str) -> str:
     """Use the default Groq model when an OpenAI model is selected but no OpenAI key is set."""
     key = get_openai_api_key()
-    if llm_model in ALL_MODELS and llm_model not in GROQ_MODELS and (not key or key.startswith("your-")):
+    if (
+        llm_model in ALL_MODELS
+        and llm_model not in GROQ_MODELS
+        and llm_model not in LOCAL_MODELS  # the local model needs no OpenAI key
+        and (not key or key.startswith("your-"))
+    ):
         logger.warning("OPENAI_API_KEY is not set; using Llama-large instead of %s", llm_model)
         return "Llama-large"
     return llm_model
@@ -70,6 +79,16 @@ def usable_model(llm_model: str) -> str:
 
 def get_pinecone_api_key() -> str:
     return settings.pinecone_api_key or ""
+
+
+def local_llm_configured() -> bool:
+    return bool(settings.local_llm_base_url and settings.local_llm_api_key)
+
+
+def _local_llm_base_url() -> str:
+    """Tunnel origin from settings, normalised to end in /v1 (the OpenAI-compatible root)."""
+    url = _require(settings.local_llm_base_url, "LOCAL_LLM_BASE_URL").rstrip("/")
+    return url if url.endswith("/v1") else url + "/v1"
 
 
 # ---------------------------------------------------------------------------
@@ -94,6 +113,15 @@ def create_llm(llm_model: str = "Llama-instant"):
         key = _require(settings.groq_api_key, "Groq")
         return ChatGroq(
             model=GROQ_MODEL_MAP[llm_model], api_key=key, temperature=0.7
+        )
+
+    if llm_model == LOCAL_MODEL_ID:
+        key = _require(settings.local_llm_api_key, "LOCAL_LLM_API_KEY")
+        from langchain_openai import ChatOpenAI
+        # The laptop may be asleep or the tunnel down: fail fast instead of hanging a chat.
+        return ChatOpenAI(
+            model=settings.local_llm_model, base_url=_local_llm_base_url(), api_key=key,
+            temperature=0.7, timeout=90, max_retries=0,
         )
 
     if llm_model == "GPT-4o-mini":

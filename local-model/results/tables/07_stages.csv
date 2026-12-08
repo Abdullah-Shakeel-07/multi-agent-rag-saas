@@ -1,0 +1,4 @@
+Stage,What changed,Intent acc (A),Category acc (A),Valid JSON (A)
+1. Baseline,"Qwen3-4B 4-bit, no training",67.0%,55.6%,100.0%
+"2. Fine-tuned, first eval",LoRA 600 iters; eval stopped at 220 tokens (replies cut off),87.9%,89.9%,90.6%
+"3. Fine-tuned, final eval",same model; eval allows 450 tokens,97.0%,99.3%,100.0%

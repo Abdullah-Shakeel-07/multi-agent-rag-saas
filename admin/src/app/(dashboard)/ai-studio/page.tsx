@@ -91,6 +91,14 @@ const MODEL_OPTIONS = [
     speed: "~120 tok/s",
     tag: null,
   },
+  {
+    id: "Qwen3-4B-FT",
+    name: "Qwen3-4B Support (fine-tuned)",
+    provider: "Local",
+    desc: "Our fine-tuned support model, served from the project laptop",
+    speed: "~30 tok/s",
+    tag: "Fine-tuned",
+  },
 ];
 
 const TONE_OPTIONS: {

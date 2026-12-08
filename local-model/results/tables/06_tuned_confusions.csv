@@ -1,0 +1,12 @@
+Count,True intent,Predicted,Example message
+13,switch_account,create_account,help using the {{Account Category}} account
+3,track_refund,get_refund,I expect an rebate of {{Refund Amount}} dollars
+2,check_refund_policy,get_refund,inwhat situations can I ask to be reimbursed?
+2,track_order,delivery_period,where is my order?? it was supposed to be here yesterday
+2,set_up_shipping_address,change_shipping_address,is it possible to enter a new shipping address?
+1,change_order,delete_account,could you help me to delete something?
+1,cancel_order,change_order,"hey i ordered the wrong size yesterday, pls cancel it before it ships!!"
+1,complaint,delivery,this is the THIRD time my package arrived damaged. really unhappy with your serv
+1,place_order,create_account,how do i order the premium plan? where do i click
+1,check_refund_policy,track_refund,"i gotta find out how long reimbursements take, how do i check that?"
+1,change_order,place_order,want help adding an item to purchase 555667788

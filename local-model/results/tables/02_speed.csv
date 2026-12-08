@@ -1,0 +1,5 @@
+Model,Sec / example (A),Tokens / sec (A),Valid JSON (A),Valid JSON (B),"Avg reply length (words, A)"
+Qwen3-4B fine-tuned,4.5,30,100.0%,100.0%,95
+Qwen3-4B base,2.5,21,100.0%,100.0%,26
+Llama 3.1 8B base,5.3,11,100.0%,100.0%,32
+gpt-oss-20b (API),2.6,n/a (API),100.0%,100.0%,25

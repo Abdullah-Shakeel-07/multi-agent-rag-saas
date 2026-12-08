@@ -64,4 +64,8 @@ Open [localhost:3000](http://localhost:3000). The admin connects to `http://loca
 3. Open **Embed Widget** to test chat in the preview.
 4. To test booking, set weekly hours and turn on online booking under **Appointments → Availability**. Book a time through the widget, then check the appointment in the calendar or table.
 
+## Optional: fine-tuned local model
+
+A fine-tuned Qwen3-4B (**Qwen3-4B-FT** in AI Studio) can run on a Mac and connect to the deployed site through a tunnel. See [local-model/README.md](local-model/README.md) for the run commands.
+
 See the [API layout](api/README.md) and [admin layout](admin/README.md) for source directories.

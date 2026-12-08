@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     anthropic_api_key: Optional[str] = None
     deepgram_api_key: Optional[str] = None
 
+    # --- Local fine-tuned model (served from a laptop via local-model/server.py) ---
+    local_llm_base_url: Optional[str] = None   # e.g. https://xxxx.trycloudflare.com
+    local_llm_api_key: Optional[str] = None    # must match LOCAL_LLM_API_KEY on the laptop
+    local_llm_model: str = "qwen3-4b-support-ft"
+
     # --- JWT ---
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30

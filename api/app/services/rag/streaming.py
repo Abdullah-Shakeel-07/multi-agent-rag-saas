@@ -7,7 +7,10 @@ import logging
 from typing import AsyncGenerator
 
 from .chain import get_company_rag_chain
-from .providers import get_groq_api_key, get_openai_api_key, get_pinecone_api_key, usable_model, GROQ_MODELS
+from .providers import (
+    get_groq_api_key, get_openai_api_key, get_pinecone_api_key, usable_model, GROQ_MODELS,
+    LOCAL_MODELS, local_llm_configured,
+)
 from app.features.auth.repository import get_company_by_id
 
 logger = logging.getLogger(__name__)
@@ -68,6 +71,13 @@ async def stream_company_response(
                 yield "I apologize, but I couldn't generate a response. Please try again."
 
         except Exception as stream_error:
+            if resolved_model in LOCAL_MODELS:
+                logger.warning("Local model request failed: %s", stream_error)
+                yield (
+                    "Error: The local AI model is offline or unreachable. Start the local model "
+                    "server and tunnel, or choose another model in AI Studio."
+                )
+                return
             yield f"Error: Failed to generate response. Details: {stream_error}"
 
     except Exception as e:
@@ -85,6 +95,9 @@ def _check_api_key(model: str) -> str | None:
         key = get_groq_api_key()
         if not key or key.startswith("your-"):
             return "Error: Groq API key not configured."
+    elif model in LOCAL_MODELS:
+        if not local_llm_configured():
+            return "Error: Local model is not configured (set LOCAL_LLM_BASE_URL and LOCAL_LLM_API_KEY)."
     elif model in ("GPT-4o-mini", "GPT-4o", "GPT-4.1", "GPT-4.1-mini"):
         key = get_openai_api_key()
         if not key or key.startswith("your-"):
