@@ -349,6 +349,15 @@
         color: ${colors.text};
       }
 
+      .rag-booking-controls select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 30px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+      }
+
       .rag-booking-controls button, .rag-booking-start {
         cursor: pointer;
       }
@@ -666,11 +675,15 @@
         cursor: pointer;
         flex-shrink: 0;
       }
-      .rag-mic-btn[aria-pressed="true"] { color: #ef4444; }
+      .rag-mic-btn[aria-pressed="true"] { color: ${primaryColor}; }
       .rag-mic-btn:disabled { opacity: .4; cursor: not-allowed; }
       .rag-mic-btn svg { width: 18px; height: 18px; display: block; }
-      .rag-waveform { flex: 1; min-width: 0; width: 0; height: 24px; }
+      .rag-waveform { flex: 1; min-width: 0; width: 0; height: 32px; }
       .rag-waveform[hidden] { display: none; }
+      .rag-transcribing { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 32px; overflow: hidden; }
+      .rag-transcribing[hidden] { display: none; }
+      .rag-transcribing i { flex: 0 0 3px; height: 100%; border-radius: 2px; background: ${primaryColor}; transform: scaleY(.12); animation: rag-wave 1.1s ease-in-out infinite; }
+      @keyframes rag-wave { 0%, 100% { transform: scaleY(.12); opacity: .5; } 50% { transform: scaleY(.85); opacity: 1; } }
       .rag-voice-status { font-size: 11px; color: ${colors.textMuted}; padding: 4px 2px 0; }
       .rag-voice-status:empty { display: none; }
 
@@ -746,6 +759,7 @@
         <div class="rag-input-area">
           <div class="rag-input-wrapper">
             <canvas class="rag-waveform" aria-hidden="true" hidden></canvas>
+            <div class="rag-transcribing" role="status" aria-label="Transcribing" hidden></div>
             <textarea class="rag-input" placeholder="${placeholderText}" rows="1"></textarea>
             <button type="button" class="rag-mic-btn" aria-label="Start voice recording" aria-pressed="false" title="Record voice message">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>
@@ -774,6 +788,12 @@
     const micBtn = container.querySelector('.rag-mic-btn');
     const voiceStatus = container.querySelector('.rag-voice-status');
     const waveform = container.querySelector('.rag-waveform');
+    const transcribing = container.querySelector('.rag-transcribing');
+    transcribing.innerHTML = Array.from({ length: 60 }, (_, i) => `<i style="animation-delay:${((i % 12) * 0.09).toFixed(2)}s"></i>`).join('');
+    function showTranscribing(on) {
+      transcribing.hidden = !on;
+      input.style.display = on ? 'none' : '';
+    }
     let stopWaveform = () => {};
     let recorder = null;
     let recordingTimer = null;
@@ -797,12 +817,12 @@
 
       function render(now) {
         frame = requestAnimationFrame(render);
-        if (now - lastSample < 60) return;
+        if (now - lastSample < 50) return;
         lastSample = now;
 
         analyser.getByteTimeDomainData(samples);
         const power = samples.reduce((sum, value) => sum + ((value - 128) / 128) ** 2, 0);
-        levels.push(Math.min(1, Math.sqrt(power / samples.length) * 5));
+        levels.push(Math.min(1, Math.sqrt(power / samples.length) * 7));
 
         const width = waveform.clientWidth;
         const height = waveform.clientHeight;
@@ -810,13 +830,15 @@
         waveform.width = width * scale;
         waveform.height = height * scale;
         draw.scale(scale, scale);
-        draw.fillStyle = '#ef4444';
+        draw.fillStyle = primaryColor;
         const count = Math.floor(width / barStep);
         levels.splice(0, levels.length - Math.max(count, 1));
         for (let i = 0; i < count; i++) {
           const level = levels[levels.length - count + i] || 0;
-          const bar = Math.max(2, level * height);
-          draw.fillRect(i * barStep, (height - bar) / 2, 3, bar);
+          const bar = Math.max(3, level * height);
+          draw.beginPath();
+          draw.roundRect ? draw.roundRect(i * barStep, (height - bar) / 2, 3, bar, 1.5) : draw.rect(i * barStep, (height - bar) / 2, 3, bar);
+          draw.fill();
         }
       }
 
@@ -874,7 +896,7 @@
             micBtn.disabled = false;
             return;
           }
-          voiceStatus.textContent = 'Transcribing…';
+          showTranscribing(true);
           try {
             const response = await fetch(`${apiUrl}/public/chatbot/${companySlug}/transcribe`, {
               method: 'POST', headers: { 'Content-Type': mimeType }, body: audio
@@ -889,6 +911,7 @@
           } catch (error) {
             voiceStatus.textContent = error.message || 'Transcription failed. Please try again.';
           } finally {
+            showTranscribing(false);
             micBtn.disabled = false;
           }
         };
@@ -897,7 +920,7 @@
         micBtn.setAttribute('aria-label', 'Stop voice recording');
         micBtn.disabled = false;
         micBtn.focus(); // Enter on the focused button stops the recording
-        voiceStatus.textContent = 'Recording… press Enter or tap the microphone to stop.';
+        voiceStatus.textContent = '';
         recordingTimer = setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 60000);
         try { startWaveform(stream); } catch { /* Recording works without the waveform. */ }
       } catch (error) {
@@ -1079,7 +1102,7 @@
         const calendar = document.createElement('select');
         calendar.add(new Option('Choose a date', ''));
         for (const day of reply.available_dates) {
-          const label = new Date(day + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'full' });
+          const label = new Date(day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
           calendar.add(new Option(label, day));
         }
         calendar.setAttribute('aria-label', 'Appointment date');
@@ -1089,7 +1112,7 @@
         choose.disabled = true;
         calendar.addEventListener('change', () => { choose.disabled = !calendar.value; });
         choose.addEventListener('click', () => {
-          if (calendar.value) sendMessage(calendar.value);
+          if (calendar.value) sendMessage(calendar.value, undefined, calendar.selectedOptions[0].textContent);
           else calendar.focus();
         });
         controls.append(calendar, choose);
@@ -1106,7 +1129,7 @@
       scrollToBottom();
     }
 
-    async function sendMessage(directMessage, action) {
+    async function sendMessage(directMessage, action, shownText) {
       const message = (typeof directMessage === 'string' ? directMessage : input.value).trim();
       if (!message || isLoading) return;
 
@@ -1119,7 +1142,7 @@
       const oldControls = messagesContainer.querySelector('.rag-booking-controls');
       oldControls?.remove();
       bookingStart.disabled = true;
-      addMessage(message, true);
+      addMessage(shownText || message, true);
       showTyping();
 
       try {

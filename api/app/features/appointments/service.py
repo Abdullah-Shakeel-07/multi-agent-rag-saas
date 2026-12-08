@@ -151,6 +151,14 @@ def parse_date(message: str, now: datetime) -> date | None:
     return parsed.date() if parsed is not None else None
 
 
+def format_day(day) -> str:
+    return f"{day.day} {day.strftime('%B %Y')}"
+
+
+def format_clock(moment: datetime) -> str:
+    return f"{moment.hour % 12 or 12}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
+
+
 def parse_clock(message: str) -> str | None:
     for word, clock in (("noon", "12:00"), ("midnight", "00:00")):
         if re.search(rf"\b{word}\b", message, re.I):
@@ -231,11 +239,11 @@ def _slots(schedule: AppointmentSettings, state: dict, day: date, now: datetime,
                      if slot.astimezone(visitor).date() == day)
         business_day += timedelta(days=1)
     state.update(step="slot", day=day.isoformat(), selected=None)
-    label = day.strftime("%A, %d %B %Y")
+    label = format_day(day)
     if not slots:
         state.update(step="date", day=None)
         return _date_prompt(schedule, state, now, f"{prefix}There are no available slots on {label}. Choose another date.")
-    choices = [BookingChoice(label=slot.astimezone(visitor).strftime("%H:%M"), action=slot.isoformat())
+    choices = [BookingChoice(label=format_clock(slot.astimezone(visitor)), action=slot.isoformat())
                for slot in slots]
     time_counts = Counter(choice.label for choice in choices)
     for choice in choices:
@@ -244,7 +252,7 @@ def _slots(schedule: AppointmentSettings, state: dict, day: date, now: datetime,
             choice.label += " (second)" if fold else " (first)"
     requested = state.get("preferred")
     if requested:
-        matching = [choice for choice in choices if choice.label.split()[0] == requested]
+        matching = [choice for choice in choices if parse_clock(choice.label) == requested]
         state["preferred"] = None
         if len(matching) == 1:
             return _select(schedule, state, matching[0], day)
@@ -297,7 +305,7 @@ def _valid_contact(field: str, message: str) -> str | None:
 
 def _success(booking: dict, state: dict) -> BookingReply:
     start = datetime.fromisoformat(booking["starts_at"]).astimezone(ZoneInfo(state.get("visitor_zone") or booking["timezone"]))
-    when = start.strftime("%A, %d %B %Y at %H:%M")
+    when = f"{format_day(start)} at {format_clock(start)}"
     receipt = jwt.encode({"aud": "booking-receipt", "company_id": state["company_id"], "id": state["id"],
                           "exp": start + timedelta(days=1)}, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
     return BookingReply(confirmed=True, receipt=receipt, message=(
@@ -308,7 +316,7 @@ def _success(booking: dict, state: dict) -> BookingReply:
 
 def _confirmation(state: dict) -> BookingReply:
     local = datetime.fromisoformat(state["selected"]).astimezone(ZoneInfo(state.get("visitor_zone") or state["timezone"]))
-    when = local.strftime("%A, %d %B %Y at %H:%M")
+    when = f"{format_day(local)} at {format_clock(local)}"
     state["step"] = "confirm"
     return reply(state, f"Book {when} for {state['contact']['full_name']}? Tap Confirm booking or type yes.",
                  [CONFIRM, CHANGE_DATE])
@@ -431,7 +439,7 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
     clock = parse_clock(message)
     current = _slots(schedule, state, day, now)
     matches = [choice for choice in current.choices if choice.action != "date" and
-               (choice.action == turn.action or (not turn.action and choice.label.split()[0] == clock))]
+               (choice.action == turn.action or (not turn.action and parse_clock(choice.label) == clock))]
     if len(matches) != 1:
         if clock and not matches and current.choices:
             current.message = f"{clock} is unavailable. {current.message}"
@@ -447,6 +455,6 @@ def _select(schedule: AppointmentSettings, state: dict, choice: BookingChoice, d
     remaining = next((field for field in CONTACT_PROMPTS if field not in state["contact"]), None)
     if remaining:
         state["step"] = remaining
-        return reply(state, f"{choice.label} is available on {day.strftime('%A, %d %B')}. {CONTACT_PROMPTS[remaining]}",
+        return reply(state, f"{choice.label} is available on {format_day(day)}. {CONTACT_PROMPTS[remaining]}",
                      input_kind=remaining)
     return _confirmation(state)

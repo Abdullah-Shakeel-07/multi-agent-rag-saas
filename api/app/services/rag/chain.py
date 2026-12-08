@@ -23,7 +23,7 @@ from .prompts import (
     qa_system_prompt,
     qa_user_prompt,
 )
-from .providers import create_llm, create_embedding_function, usable_model
+from .providers import create_llm, create_embedding_function, usable_model, LOCAL_MODELS
 from .pinecone_client import get_pinecone_client, get_shared_index_name, ensure_shared_index_exists
 from .retriever import create_company_retriever
 from .vector_store import clear_vector_store_cache, get_vector_store_cache
@@ -154,12 +154,18 @@ def _build_chain(llm, retriever, company_context: Dict[str, str]):
             return "No relevant documents found in the knowledge base."
         return "\n\n".join(f"Document {i+1}:\n{d.page_content}" for i, d in enumerate(docs))
 
+    # Small local models lose instructions buried in a long system prompt, so restate them
+    # right after the question, where they are followed reliably.
+    reminder = ""
+    if company_context.get("repeat_instructions"):
+        reminder = f"\n\n(Reply following these rules: {company_context['reminder_text']})"
+
     def _prepare_qa(inputs: Dict[str, Any]) -> Dict[str, Any]:
         docs = retrieval_chain.invoke(inputs)
         return {
             "context": _format_docs(docs),
             "chat_history": _format_history_recent(inputs.get("chat_history", [])),
-            "input": inputs["input"],
+            "input": inputs["input"] + reminder,
             "company_name": company_context.get("company_name", "our company"),
             "company_email": company_context.get("company_email", "support@company.com"),
             "company_description": company_context.get("company_description", ""),
@@ -216,6 +222,11 @@ def get_company_rag_chain(
         "custom_system_prompt": company.get("system_prompt", "") if plan_active else "",
         "tone": company.get("tone", "professional") if plan_active else "professional",
     }
+    if resolved_model in LOCAL_MODELS:
+        tone_text = _TONE_MAP.get(company_context["tone"], _TONE_MAP["professional"]).split("\n\n", 1)[1]
+        custom_text = company_context["custom_system_prompt"].strip()
+        company_context["repeat_instructions"] = bool(custom_text)
+        company_context["reminder_text"] = f"{tone_text} {custom_text}".strip()
     if company and company.get("chatbot_description"):
         company_context["company_description"] = f"- Description: {company['chatbot_description']}"
 

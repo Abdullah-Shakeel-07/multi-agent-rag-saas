@@ -139,7 +139,7 @@ export default function WidgetPreview({
           return;
         }
         setIsTranscribing(true);
-        setVoiceStatus("Transcribing…");
+        
         try {
           const response = await fetch(`${API_CONFIG.BASE_URL}/public/chatbot/${companySlug}/transcribe`, {
             method: "POST", headers: { "Content-Type": mimeType }, body: audio,
@@ -157,7 +157,7 @@ export default function WidgetPreview({
       };
       recorder.start();
       setIsRecording(true);
-      setVoiceStatus("Recording… press Enter or tap the microphone to stop.");
+      
       recordingTimerRef.current = setTimeout(() => {
         if (recorder.state === "recording") recorder.stop();
       }, 60000);
@@ -235,14 +235,14 @@ export default function WidgetPreview({
     return () => controller.abort();
   }, [companySlug]);
 
-  const sendMessage = useCallback(async (directMessage?: string, action?: string) => {
+  const sendMessage = useCallback(async (directMessage?: string, action?: string, shownText?: string) => {
     const msg = (directMessage || inputValue).trim();
     if (!msg || sending.current || !companySlug) return;
 
     sending.current = true;
     setInputValue("");
     setIsLoading(true);
-    setMessages((prev) => [...prev, { role: "user", content: msg }]);
+    setMessages((prev) => [...prev, { role: "user", content: shownText || msg }]);
 
     try {
       const response = await fetch(
@@ -909,14 +909,14 @@ export default function WidgetPreview({
                   <>
                     <select aria-label="Appointment date" value={bookingDate}
                       onChange={(event) => setBookingDate(event.target.value)}
-                      className="rounded-lg border px-2 py-1 text-sm"
-                      style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}>
+                      className="appearance-none rounded-lg border py-1 pl-2.5 pr-8 text-sm"
+                      style={{ background: `${colors.bg} url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center`, color: colors.text, borderColor: colors.border }}>
                       <option value="">Choose a date</option>
                       {booking.available_dates?.map((day) => (
-                        <option key={day} value={day}>{new Date(day + "T12:00:00").toLocaleDateString(undefined, { dateStyle: "full" })}</option>
+                        <option key={day} value={day}>{new Date(day + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</option>
                       ))}
                     </select>
-                    <button type="button" disabled={!bookingDate} onClick={() => sendMessage(bookingDate)}
+                    <button type="button" disabled={!bookingDate} onClick={() => sendMessage(bookingDate, undefined, new Date(bookingDate + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }))}
                       className="rounded-lg border px-2 py-1 text-sm disabled:opacity-50"
                       style={{ color: colors.text, borderColor: colors.border }}>Show times</button>
                   </>
@@ -946,7 +946,15 @@ export default function WidgetPreview({
       {/* Input area */}
       <div style={{ padding: chatTemplate === "minimal" ? "12px 14px" : 16, flexShrink: 0 }}>
         <div className="flex items-center" style={getInputWrapperStyles()}>
-          {isRecording && recorderRef.current && <VoiceWaveform stream={recorderRef.current.stream} />}
+          {isRecording && recorderRef.current && <VoiceWaveform stream={recorderRef.current.stream} color={primaryColor} />}
+          {isTranscribing && (
+            <div role="status" aria-label="Transcribing" className="flex items-center" style={{ flex: 1, minWidth: 0, gap: 2, height: 32, overflow: "hidden" }}>
+              {Array.from({ length: 60 }, (_, i) => (
+                <i key={i} style={{ flex: "0 0 3px", height: "100%", borderRadius: 2, background: primaryColor, transform: "scaleY(.12)", animation: `rag-wave 1.1s ease-in-out ${((i % 12) * 0.09).toFixed(2)}s infinite` }} />
+              ))}
+            </div>
+          )}
+          <style>{"@keyframes rag-wave { 0%, 100% { transform: scaleY(.12); opacity: .5; } 50% { transform: scaleY(.85); opacity: 1; } }"}</style>
           <textarea
             ref={inputRef}
             value={inputValue}
@@ -968,7 +976,7 @@ export default function WidgetPreview({
               lineHeight: "20px",
               padding: 0,
               fontFamily: "inherit",
-              display: isRecording ? "none" : "flex",
+              display: isRecording || isTranscribing ? "none" : "flex",
               alignItems: "center",
             }}
           />
@@ -976,7 +984,7 @@ export default function WidgetPreview({
             aria-label={isRecording ? "Stop voice recording" : "Start voice recording"}
             aria-pressed={isRecording} title={isRecording ? "Stop recording" : "Record voice message"}
             className="flex items-center justify-center flex-shrink-0 disabled:opacity-40"
-            style={{ width: 30, height: 30, color: isRecording ? "#ef4444" : colors.textMuted }}>
+            style={{ width: 30, height: 30, color: isRecording ? primaryColor : colors.textMuted }}>
             <Mic size={18} />
           </button>
           {renderSendButton()}

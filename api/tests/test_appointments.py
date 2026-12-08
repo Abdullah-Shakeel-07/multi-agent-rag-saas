@@ -1,3 +1,4 @@
+import re
 """Booking flow, tenant isolation and calendar time edge cases."""
 
 from datetime import UTC, date, datetime, timedelta
@@ -89,7 +90,7 @@ def test_booking_requires_confirmation_and_can_be_retried(booking_api):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     reply = response.json()
-    assert "18:30 is available" in reply["message"]
+    assert "6:30 PM is available" in reply["message"]
     selection = _collect_contact(send, reply)
     assert "for Jane Example?" in selection["message"]
     assert [choice["action"] for choice in selection["choices"]] == ["confirm", "date"]
@@ -100,7 +101,7 @@ def test_booking_requires_confirmation_and_can_be_retried(booking_api):
 
     first = send("Confirm booking", selection["state"], "confirm").json()
     retry = send("Confirm booking", selection["state"], "confirm").json()
-    assert "18:30" in first["message"] and "UTC" not in first["message"]
+    assert "6:30 PM" in first["message"] and "UTC" not in first["message"]
     assert send("show my booking", receipt=first["receipt"], timezone="Asia/Tokyo").json()["message"] == first["message"]
     for context in ({}, {"receipt": "invalid"}, {"receipt": first["receipt"], "tenant": "other"}):
         assert "Jane" not in send("show my booking", **context).json()["message"]
@@ -127,16 +128,16 @@ def test_past_date_rejected_and_typed_time_supports_conflict_recovery(booking_ap
     assert not bookings
     assert not reply["confirmed"]
     assert "no longer available" in reply["message"]
-    assert any(choice["label"].startswith("09:00") for choice in reply["choices"])
-    new_slot = send("09:00", reply["state"]).json()
+    assert any(choice["label"].startswith("9:00 AM") for choice in reply["choices"])
+    new_slot = send("9:00 AM", reply["state"]).json()
     assert "for Jane Example?" in new_slot["message"]
 
 
 def test_availability_question_shows_slots_and_accepts_typed_cancellation(booking_api):
     send, bookings = booking_api
     slots = send("What slots are available for Monday?").json()
-    assert "Available times on Monday" in slots["message"]
-    assert [choice["label"] for choice in slots["choices"]] == ["09:00", "09:30", "Choose another date"]
+    assert re.match(r"Available times on \d{1,2} \w+ \d{4}\.", slots["message"])
+    assert [choice["label"] for choice in slots["choices"]] == ["9:00 AM", "9:30 AM", "Choose another date"]
 
     cancelled = send("Cancel booking.", slots["state"]).json()
     assert cancelled["state"] is None

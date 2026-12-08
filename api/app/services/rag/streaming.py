@@ -3,6 +3,7 @@ Response streaming for RAG chains.
 """
 
 import asyncio
+import re
 import logging
 from typing import AsyncGenerator
 
@@ -14,6 +15,19 @@ from .providers import (
 from app.features.auth.repository import get_company_by_id
 
 logger = logging.getLogger(__name__)
+
+
+_FINAL_ANSWER = re.compile(r"\{\{\s*Final Answer\s*:\s*(.*?)\}\}", re.S | re.I)
+_LABELED_BLOCK = re.compile(r"\{\{\s*[A-Za-z][\w ]{0,30}:\s*.*?\}\}", re.S)
+
+
+def clean_local_reply(text: str) -> str:
+    """Remove template blocks the fine-tuned model sometimes emits around its answer."""
+    final = _FINAL_ANSWER.search(text)
+    if final:
+        return final.group(1).strip()
+    cleaned = _LABELED_BLOCK.sub("", text).strip()
+    return cleaned or text.strip()
 
 
 async def stream_company_response(
@@ -57,6 +71,14 @@ async def stream_company_response(
                 config={"configurable": {"session_id": chat_id}},
             )
             response_started = False
+            if resolved_model in LOCAL_MODELS:
+                # The small fine-tuned model sometimes leaks {{template}} blocks, so clean the whole reply first.
+                answer = clean_local_reply("".join(c for c in resp if isinstance(c, str)))
+                if answer:
+                    yield answer
+                else:
+                    yield "I apologize, but I couldn't generate a response. Please try again."
+                return
             for chunk in resp:
                 if isinstance(chunk, str) and chunk:
                     response_started = True
