@@ -7,7 +7,7 @@ import logging
 from typing import AsyncGenerator
 
 from .chain import get_company_rag_chain
-from .providers import get_groq_api_key, get_openai_api_key, get_pinecone_api_key, GROQ_MODELS
+from .providers import get_groq_api_key, get_openai_api_key, get_pinecone_api_key, usable_model, GROQ_MODELS
 from app.features.auth.repository import get_company_by_id
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,8 @@ async def stream_company_response(
     try:
         company = get_company_by_id(company_id)
         resolved_model = (company.get("default_model") or "Llama-large") if company else "Llama-large"
+
+        resolved_model = usable_model(resolved_model)
 
         error = _check_api_key(resolved_model)
         if error:

@@ -5,12 +5,15 @@ Consolidates provider initialization — creates LLM instances, embedding
 functions, and validates that required API keys are present.
 """
 
+import logging
 from typing import Dict, List
 
 from langchain_cohere import CohereEmbeddings
 from langchain_groq import ChatGroq
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +57,15 @@ def get_groq_api_key() -> str:
 
 def get_openai_api_key() -> str:
     return settings.openai_api_key or ""
+
+
+def usable_model(llm_model: str) -> str:
+    """Use the default Groq model when an OpenAI model is selected but no OpenAI key is set."""
+    key = get_openai_api_key()
+    if llm_model in ALL_MODELS and llm_model not in GROQ_MODELS and (not key or key.startswith("your-")):
+        logger.warning("OPENAI_API_KEY is not set; using Llama-large instead of %s", llm_model)
+        return "Llama-large"
+    return llm_model
 
 
 def get_pinecone_api_key() -> str:

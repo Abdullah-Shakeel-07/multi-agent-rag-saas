@@ -23,7 +23,7 @@ from .prompts import (
     qa_system_prompt,
     qa_user_prompt,
 )
-from .providers import create_llm, create_embedding_function
+from .providers import create_llm, create_embedding_function, usable_model
 from .pinecone_client import get_pinecone_client, get_shared_index_name, ensure_shared_index_exists
 from .retriever import create_company_retriever
 from .vector_store import clear_vector_store_cache, get_vector_store_cache
@@ -196,7 +196,7 @@ def get_company_rag_chain(
 
     resolved_model = "Llama-large"
     if company and plan_active:
-        resolved_model = company.get("default_model") or "Llama-large"
+        resolved_model = usable_model(company.get("default_model") or "Llama-large")
 
     # Cache key includes plan status so chains are rebuilt on plan changes
     cache_key = f"{resolved_model}:{'pro' if plan_active else 'free'}"
