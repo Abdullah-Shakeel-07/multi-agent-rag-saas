@@ -67,13 +67,40 @@ logger = logging.getLogger("ragsaas")
 # CORS — restrict in production, allow-all only behind a flag
 ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "*").split(",")
 
+
+class PublicWidgetCORSMiddleware(CORSMiddleware):
+    """Chat widget endpoints are called from customers' websites, so they accept any origin."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and not scope["path"].startswith("/public/"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+class DashboardCORSMiddleware(CORSMiddleware):
+    """Everything else only accepts CORS_ALLOWED_ORIGINS."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/public/"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
 app.add_middleware(
-    CORSMiddleware,
+    PublicWidgetCORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Booking-Closed"],
+)
+app.add_middleware(
+    DashboardCORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Booking-Closed"],
 )
 
 app.add_middleware(RateLimitMiddleware, max_requests=60, window_seconds=60)
