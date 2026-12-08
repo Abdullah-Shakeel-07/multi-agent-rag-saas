@@ -669,6 +669,8 @@
       .rag-mic-btn[aria-pressed="true"] { color: #ef4444; }
       .rag-mic-btn:disabled { opacity: .4; cursor: not-allowed; }
       .rag-mic-btn svg { width: 18px; height: 18px; display: block; }
+      .rag-waveform { flex: 1; min-width: 0; width: 0; height: 24px; }
+      .rag-waveform[hidden] { display: none; }
       .rag-voice-status { font-size: 11px; color: ${colors.textMuted}; padding: 4px 2px 0; }
       .rag-voice-status:empty { display: none; }
 
@@ -743,6 +745,7 @@
         <button type="button" class="rag-booking-start" hidden>Book an appointment</button>
         <div class="rag-input-area">
           <div class="rag-input-wrapper">
+            <canvas class="rag-waveform" aria-hidden="true" hidden></canvas>
             <textarea class="rag-input" placeholder="${placeholderText}" rows="1"></textarea>
             <button type="button" class="rag-mic-btn" aria-label="Start voice recording" aria-pressed="false" title="Record voice message">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>
@@ -770,11 +773,64 @@
     const sendBtn = container.querySelector('.rag-send-btn');
     const micBtn = container.querySelector('.rag-mic-btn');
     const voiceStatus = container.querySelector('.rag-voice-status');
+    const waveform = container.querySelector('.rag-waveform');
+    let stopWaveform = () => {};
     let recorder = null;
     let recordingTimer = null;
     let recordingStream = null;
 
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) micBtn.hidden = true;
+
+    // Scrolling bars that follow the microphone volume (matches VoiceWaveform.tsx in the admin preview)
+    function startWaveform(stream) {
+      const draw = waveform.getContext('2d');
+      if (!draw || !window.AudioContext) return;
+      const barStep = 5;
+      const audio = new AudioContext();
+      audio.resume().catch(() => {});
+      const analyser = audio.createAnalyser();
+      audio.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      const levels = [];
+      let lastSample = 0;
+      let frame = 0;
+
+      function render(now) {
+        frame = requestAnimationFrame(render);
+        if (now - lastSample < 60) return;
+        lastSample = now;
+
+        analyser.getByteTimeDomainData(samples);
+        const power = samples.reduce((sum, value) => sum + ((value - 128) / 128) ** 2, 0);
+        levels.push(Math.min(1, Math.sqrt(power / samples.length) * 5));
+
+        const width = waveform.clientWidth;
+        const height = waveform.clientHeight;
+        const scale = window.devicePixelRatio || 1;
+        waveform.width = width * scale;
+        waveform.height = height * scale;
+        draw.scale(scale, scale);
+        draw.fillStyle = '#ef4444';
+        const count = Math.floor(width / barStep);
+        levels.splice(0, levels.length - Math.max(count, 1));
+        for (let i = 0; i < count; i++) {
+          const level = levels[levels.length - count + i] || 0;
+          const bar = Math.max(2, level * height);
+          draw.fillRect(i * barStep, (height - bar) / 2, 3, bar);
+        }
+      }
+
+      waveform.hidden = false;
+      input.style.display = 'none';
+      frame = requestAnimationFrame(render);
+      stopWaveform = () => {
+        stopWaveform = () => {};
+        cancelAnimationFrame(frame);
+        audio.close().catch(() => {});
+        waveform.hidden = true;
+        input.style.display = '';
+      };
+    }
 
     async function toggleRecording() {
       if (recorder?.state === 'recording') {
@@ -802,6 +858,7 @@
         };
         recorder.onstop = async () => {
           clearTimeout(recordingTimer);
+          stopWaveform();
           stream.getTracks().forEach(track => track.stop());
           recordingStream = null;
           micBtn.setAttribute('aria-pressed', 'false');
@@ -841,6 +898,7 @@
         micBtn.disabled = false;
         voiceStatus.textContent = 'Recording… tap the microphone to stop.';
         recordingTimer = setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 60000);
+        try { startWaveform(stream); } catch { /* Recording works without the waveform. */ }
       } catch (error) {
         recordingStream?.getTracks().forEach(track => track.stop());
         recordingStream = null;

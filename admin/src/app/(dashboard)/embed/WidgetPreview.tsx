@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { EmbedSettings, ButtonIconType } from "@/types/settings";
 import { API_CONFIG } from "@/constants/api";
+import VoiceWaveform from "./VoiceWaveform";
 
 const BUTTON_ICON_MAP: Record<ButtonIconType, React.ElementType> = {
   chat: MessageCircle,
@@ -930,6 +931,7 @@ export default function WidgetPreview({
       {/* Input area */}
       <div style={{ padding: chatTemplate === "minimal" ? "12px 14px" : 16, flexShrink: 0 }}>
         <div className="flex items-center" style={getInputWrapperStyles()}>
+          {isRecording && recorderRef.current && <VoiceWaveform stream={recorderRef.current.stream} />}
           <textarea
             ref={inputRef}
             value={inputValue}
@@ -951,7 +953,7 @@ export default function WidgetPreview({
               lineHeight: "20px",
               padding: 0,
               fontFamily: "inherit",
-              display: "flex",
+              display: isRecording ? "none" : "flex",
               alignItems: "center",
             }}
           />
