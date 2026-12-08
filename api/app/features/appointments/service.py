@@ -39,6 +39,31 @@ BOOKING_QUESTION = re.compile(
     r"|\bis\s+(?:it|my \w+|the \w+)\s+(?:booked|confirmed|cancelled|canceled)\b",
     re.I,
 )
+# "I don't want to book the slot", "I'm not booking anything on Friday"
+DECLINE = re.compile(
+    r"\b(?:(?:do not|don't|dont|did not|didn't|will not|won't|would not|wouldn't|not|no longer)\s+(?:(?:really|actually|even|currently)\s+)?"
+    r"(?:(?:want|wanna|need|wish|like|plan|intend|trying|looking|going|gonna|planning|ready|here)\s+(?:to\s+)?(?:(?:really|actually)\s+)?)?"
+    r"(?:book|booking|reserve|reserving|schedule|scheduling|make an? (?:appointment|booking)|making an? (?:appointment|booking))"
+    r"|(?:do not|don't|dont|didn't|no longer)\s+(?:(?:really|actually|even)\s+)?(?:want|need)\s+(?:(?:an?|the|this|that|any)\s+)?(?:appointments?|bookings?|slots?)(?=\W*$|\s*[.,!?]|\s+(?:for|right|now|today|anymore|yet)\b))\b"
+    r"(?:\s+(?:an?|the|this|that|any|anything|it|one|appointments?|slots?|bookings?|on|for|at|right|now|next|today|tomorrow"
+    r"|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)*",
+    re.I,
+)
+# These only mean "no booking" while a booking is open.
+SOFT_DECLINE = re.compile(
+    r"\b(?:just|only)\s+(?:asking|checking|wondering|curious|browsing|looking(?!\s+for))\b"
+    r"|\bnot\s+(?:right\s+now|now|today|yet|interested)\b|\bno\W+(?:thanks?|thank you)\b|^\W*(?:no|nope|nah)\W*$"
+    r"|\bmaybe\s+(?:later|another\s+(?:time|day))\b|\bnever\s?mind\b|\bforget\s+(?:about\s+)?it\b|\bchanged\s+my\s+mind\b",
+    re.I,
+)
+SMALL_TALK = re.compile(r"^(?:hello|hi|hey|thanks?|thank you|good (?:morning|afternoon|evening)|bye|goodbye)\b", re.I)
+# Words that may be an attempt to pick a date or time, so the booking flow keeps the message.
+PICKING = re.compile(
+    r"\d|\b(?:first|second|third|last|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|o'?clock"
+    r"|morning|afternoon|evening|midday|weeks?|weekend|months?|days?|dates?|times?|slots?|calendar|book\w*|appointments?|reserve|schedule"
+    r"|early|earliest|earlier|late|later|latest|soon|soonest|asap|any\w*|available|that|this|it|works?|fine|yes|ok|okay|sure|please|put)\b",
+    re.I,
+)
 CLOCK = re.compile(r"(?<![\d:-])(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*[ap]\.?m\.?(?!\w)|\b(?:[01]?\d|2[0-3]):[0-5]\d\b", re.I)
 DATE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}\b|\b(?:today|tomorrow|yesterday|(?:(?:next|last)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b"
@@ -228,8 +253,25 @@ def _slots(schedule: AppointmentSettings, state: dict, day: date, now: datetime,
                  [*choices, CHANGE_DATE])
 
 
-def _is_general_question(message: str, step: str) -> bool:
-    """True for a question about the business, which the AI should answer while the booking waits."""
+def declines_booking(message: str, in_booking: bool) -> bool:
+    """True when the visitor says they don't want to book, and asks for no other date, time or slot."""
+    text = message.replace("’", "'")
+    rest = DECLINE.sub(" ", text)
+    if in_booking:
+        rest = SOFT_DECLINE.sub(" ", rest)
+    if rest == text or _date_match(rest) or parse_clock(rest) or BOOKING_QUESTION.search(rest):
+        return False
+    # "I'm not booking, I was just asking about a free slot" ends an open booking; as a question it shows the slots.
+    return not (BOOKING_INTENT.search(rest) and ("?" in text or not in_booking))
+
+
+def _is_for_ai(message: str, step: str) -> bool:
+    """True for a message that is not about the booking, which the AI should answer while the booking waits."""
+    if step in {"date", "slot"} and not (_date_match(message) or parse_clock(message)):
+        if SMALL_TALK.search(message) and not PICKING.search(SMALL_TALK.sub("", message)):
+            return True
+        if len(message.split()) >= 4 and not PICKING.search(message):
+            return True
     if not ("?" in message or QUESTION.search(message)):
         return False
     if parse_clock(message) or BOOKING_INTENT.search(message) or BOOKING_QUESTION.search(message):
@@ -302,6 +344,10 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
     command = message.casefold().rstrip(".!?")
     if state and (turn.action == "cancel" or command in {"cancel", "stop", "cancel booking", "cancel the booking"}):
         return BookingReply(message="Booking cancelled. You can ask me to book an appointment any time.")
+    if not turn.action and declines_booking(message, in_booking=state is not None):
+        if state is None or "?" in message:
+            return None
+        return BookingReply(message="No problem, nothing was booked. Can I help with anything else?")
     schedule = repository.get_settings(company_id)
     now = datetime.now(UTC)
     visitor_zone = (state or {}).get("visitor_zone") or _visitor_zone(turn.timezone, schedule.timezone)
@@ -326,7 +372,7 @@ def run_turn(company_id: str, turn: BookingTurn) -> BookingReply | None:
             return _slots(schedule, state, date.fromisoformat(state["day"]), now, "That slot is no longer available. ")
         return _success(booking, state)
 
-    if state and not turn.action and _is_general_question(message, state["step"]):
+    if state and not turn.action and _is_for_ai(message, state["step"]):
         return None
 
     if not schedule.enabled:

@@ -195,6 +195,51 @@ def test_general_questions_during_a_booking_go_to_the_ai(booking_api):
     assert "check that entry" in turn("Any other times?", name).message
 
 
+def test_declining_a_booking_closes_it(booking_api):
+    def turn(message, reply=None, action=None):
+        return service.run_turn("demo", BookingTurn(message=message, state=reply and reply.state, action=action))
+
+    dates = turn("Book an appointment", action="start")
+    slots = turn("Is there any free slot available tomorrow?")
+    name = turn("09:30", slots)
+    email = turn("Jane Example", name)
+    confirm = turn("+33 612345678", turn("jane@example.com", email))
+    for reply in (dates, slots, name, email, confirm):
+        for message in (
+            "No. I'm not booking anything. I'm just asking you if they're available or not.",
+            "No. Thanks. I don't want to book the slot for now.",
+            "I don’t want to book on Friday", "I'm not booking, I was just asking about a free slot.",
+            "I don't need an appointment", "No thanks", "Maybe later", "not now", "No.", "Never mind",
+        ):
+            closed = turn(message, reply)
+            assert closed.state is None and not closed.choices and "nothing was booked" in closed.message, message
+        question = "I'm not booking, how much is a cleaning?"
+        assert turn(question, reply) is None and service.declines_booking(question, in_booking=True)
+
+    # A refusal never starts a booking, but asking about availability still shows the slots.
+    assert turn("I don't want to book the slot for now") is None
+    assert turn("I don't want to book, is there a free slot tomorrow?").choices
+    assert turn("I'm just asking, is there a free slot tomorrow?").choices
+
+    # Asking for something else keeps the booking open.
+    for message in ("Not today, tomorrow", "I don't want to book on Friday, Monday please", "No thanks, any other times?",
+                    "not 09:00, 09:30", "I'm just looking for a morning slot"):
+        assert turn(message, slots).state, message
+
+
+def test_unrelated_messages_do_not_repeat_the_times(booking_api):
+    def turn(message, reply=None):
+        return service.run_turn("demo", BookingTurn(message=message, state=reply and reply.state))
+
+    slots = turn("Book an appointment tomorrow")
+    for message in ("Thanks", "Hello", "My tooth hurts a lot", "I am afraid of the dentist"):
+        assert turn(message, slots) is None, message
+    for message in ("the first one", "ten thirty", "Thanks, the first one", "Please put me down for that", "some time in the morning"):
+        assert turn(message, slots).choices, message
+    confirm = turn("+33 612345678", turn("jane@example.com", turn("Jane Example", turn("09:30", slots))))
+    assert turn("Great go ahead with my visit", confirm).choices
+
+
 def test_openai_model_without_a_key_uses_the_default_model(monkeypatch):
     monkeypatch.setattr(providers.settings, "openai_api_key", None)
     assert providers.usable_model("GPT-4o") == "Llama-large"

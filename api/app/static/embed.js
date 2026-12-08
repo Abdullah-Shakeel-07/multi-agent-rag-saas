@@ -1144,6 +1144,10 @@
           return;
         }
 
+        if (response.headers.get('X-Booking-Closed')) {
+          bookingState = null;
+          input.inputMode = 'text';
+        }
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let pending = '';

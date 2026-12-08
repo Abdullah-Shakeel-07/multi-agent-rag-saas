@@ -273,6 +273,7 @@ export default function WidgetPreview({
         return;
       }
 
+      if (response.headers.get("X-Booking-Closed")) setBooking(null);
       const reader = response.body?.getReader();
       if (!reader) throw new Error("No reader");
       const decoder = new TextDecoder();

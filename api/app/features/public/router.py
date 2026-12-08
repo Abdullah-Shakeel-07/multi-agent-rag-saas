@@ -54,6 +54,8 @@ def send_public_message(
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
     )
+    # "I'm not booking, how much is a cleaning?" gets an answer and also ends the booking.
+    booking_closed = bool(context.get("state")) and booking_service.declines_booking(data.message, in_booking=True)
     return StreamingResponse(
         stream,
         media_type="text/event-stream",
@@ -63,6 +65,7 @@ def send_public_message(
             "X-Chat-ID": chat_id,
             "X-Session-ID": session_id,
             "X-Company-Slug": company_slug,
+            **({"X-Booking-Closed": "true"} if booking_closed else {}),
         },
     )
 
