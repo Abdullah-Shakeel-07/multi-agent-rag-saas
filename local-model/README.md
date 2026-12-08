@@ -46,6 +46,8 @@ ngrok http 8765
 
 Use the `https://...ngrok...` forwarding URL it shows.
 
+Shortcut for local development: `./start.sh` starts the server and reads the token from `../api/.env` (`LOCAL_LLM_API_KEY`), so the API and the model always share one token.
+
 ## Point the deployed API at it
 
 Set these environment variables on the deployed API (for example in Railway) and restart it:
