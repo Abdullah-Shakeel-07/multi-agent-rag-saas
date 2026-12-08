@@ -80,10 +80,12 @@ def get_published_company_info(slug: str) -> Optional[Dict[str, Any]]:
     if not res.data:
         return None
     company = res.data[0]
-    company.setdefault("chatbot_title", company["slug"])
+    # No custom title set: show the company name (same as the admin preview), not the URL slug.
+    default_title = company.get("name") or company["slug"]
+    company.setdefault("chatbot_title", default_title)
     company.setdefault("chatbot_description", "")
     if not company["chatbot_title"]:
-        company["chatbot_title"] = company["slug"]
+        company["chatbot_title"] = default_title
     if not company["chatbot_description"]:
         company["chatbot_description"] = ""
     # Extract enable_user_portal from settings JSON, default True for backward compat
